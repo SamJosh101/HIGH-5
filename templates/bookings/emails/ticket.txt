@@ -3,8 +3,8 @@
 Show this ticket, or just the reference, when boarding.
 
 {{ route.origin }} -> {{ route.destination }}
-Departs:    {{ departure|date:"D, j M Y" }} at {{ departure|time:"H:i" }}
-Arrives:    about {{ arrival|time:"H:i" }}{% if arrives_next_day %} on {{ arrival|date:"D j M" }}{% endif %} (estimated)
+Departs:    {{ departure|date:"D, j M Y" }} at {{ departure|time:"g:i A" }}
+Arrives:    about {{ arrival|time:"g:i A" }}{% if arrives_next_day %} on {{ arrival|date:"D j M" }}{% endif %} (estimated)
 
 Booking reference: {{ booking.booking_ref }}
 {% for traveller in travellers %}
@@ -12,9 +12,10 @@ Booking reference: {{ booking.booking_ref }}
 
 Bus:        {{ bus.name_or_plate }} ({{ bus.get_bus_type_display }})
 Fare:       {{ currency }}{{ fare|floatformat:"-2g" }} x {{ booking.seats_booked }}
-Total:      {{ currency }}{{ booking.total_amount|floatformat:"-2g" }}
+Total:      {{ currency }}{{ booking.total_amount|floatformat:"-2g" }}{% if changes %}
+Total paid (with trip changes): {{ currency }}{{ amount_paid|floatformat:"-2g" }}{% endif %}
 Payment:    {{ booking.get_payment_status_display }}
-Free cancellation until {{ cancel_until|date:"D j M, H:i" }}
+Free cancellation until {{ cancel_until|date:"D j M, g:i A" }}
 {% if is_booker %}
 View your ticket: {{ ticket_url }}
 You can cancel from My Bookings until {{ cutoff_hours }} h before departure.{% else %}

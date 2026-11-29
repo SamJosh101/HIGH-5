@@ -137,6 +137,60 @@
 .h5-trip-empty h3 { color: #fff; font-size: 17px; margin: 0 0 6px; }
 .h5-trip-empty .h5-tbtn { margin-top: 14px; }
 
+/* ---------- barcode on the ticket stub ---------- */
+.h5-t-barcode { display: block; width: 100%; height: 56px; margin-top: 18px; background: #fff; border-radius: 6px; }
+.h5-t-barcode rect { fill: #121620; }
+.h5-t-barcode-text { display: block; text-align: center; font-family: Consolas, "SFMono-Regular", monospace; font-size: 12px; letter-spacing: .2em; color: #6b7385; margin-top: 4px; }
+
+/* ---------- "Can't make this trip?" choices ---------- */
+.h5-opt { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 0 0 10px; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--hx-line); }
+.h5-opt h3 { font-size: 15px; font-weight: 600; margin: 0; }
+.h5-opt p { margin: 4px 0 0; font-size: 13px; }
+.h5-opt .h5-tbtn { flex: none; }
+.h5-opt.is-move { border-color: rgba(59, 119, 255, .35); background: rgba(59, 119, 255, .07); }
+.h5-opt.is-lose { border-color: rgba(255, 107, 107, .25); }
+.h5-clock { padding: 10px 14px; border-radius: 12px; background: rgba(245, 165, 36, .1); color: #ffd99a !important; }
+
+/* ---------- change-trip page ---------- */
+.h5-chg-now { margin: 8px 0 18px; padding: 16px 20px; border: 1px solid var(--hx-line); border-radius: 18px; background: #0b0e15; }
+.h5-chg-now b { display: block; font-size: 16px; }
+.h5-chg-now span { display: block; color: var(--hx-muted); font-size: 13.5px; margin-top: 2px; }
+.h5-chg-now p { margin: 10px 0 0; font-size: 13.5px; color: #c9ced8; }
+.h5-at-row.h5-chg-row { grid-template-columns: 110px minmax(0, 1.8fr) minmax(0, 1fr) 150px; }
+.h5-chg-pay { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.h5-chg-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 8px; border: 0; padding: 0; margin: 0; }
+.h5-chg-seat { position: relative; margin: 0; cursor: pointer; }
+.h5-chg-seat input { position: absolute; opacity: 0; }
+.h5-chg-seat span { display: block; text-align: center; padding: 9px 0; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .16); font-weight: 600; font-size: 14px; }
+.h5-chg-seat input:checked + span { background: var(--hx-blue-2); border-color: transparent; color: #fff; }
+.h5-chg-seat input:focus-visible + span { outline: 2px solid var(--hx-blue); outline-offset: 2px; }
+.h5-chg-seat input:disabled + span { opacity: .45; cursor: default; }
+.h5-chg-seat.is-taken span { background: #1b202b; text-decoration: line-through; }
+.h5-chg-count { margin: 10px 0 0 !important; color: #9fb8ff !important; }
+.h5-chg-sum dl { display: grid; gap: 10px; margin: 0 0 16px; }
+.h5-chg-sum dl div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: #c9ced8; }
+.h5-chg-sum dd { margin: 0; font-weight: 600; color: #fff; white-space: nowrap; }
+.h5-chg-sum .is-total { border-top: 1px solid var(--hx-line); padding-top: 10px; font-size: 16px; color: #fff; }
+.h5-chg-sum .is-total dd { font-size: 22px; }
+.h5-chg-sum .h5-tbtn { width: 100%; }
+.h5-chg-back { display: block; text-align: center; margin-top: 12px; font-size: 13.5px; color: var(--hx-muted); }
+.h5-chg-small { font-size: 12.5px !important; color: var(--hx-muted) !important; margin: 10px 0 0 !important; }
+
+/* ---------- My Bookings notices (HIGH 5 cancelled / moved a trip, missed bus) ---------- */
+.h5-notices { display: grid; gap: 12px; margin-bottom: 18px; }
+.h5-notice { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 16px 20px; border-radius: 18px; border: 1px solid var(--hx-line); background: #0b0e15; }
+.h5-notice b { font-size: 15px; font-weight: 600; }
+.h5-notice p { margin: 4px 0 0; font-size: 13.5px; color: #c9ced8; }
+.h5-notice.is-cancelled { border-color: rgba(255, 107, 107, .35); background: rgba(255, 107, 107, .07); }
+.h5-notice.is-moved { border-color: rgba(59, 119, 255, .4); background: rgba(59, 119, 255, .08); }
+.h5-notice.is-missed { border-color: rgba(245, 165, 36, .4); background: rgba(245, 165, 36, .07); }
+.h5-notice .h5-tbtn { flex: none; white-space: nowrap; }
+.h5-notice-btns { display: flex; align-items: center; gap: 10px; flex: none; }
+.h5-notice-btns form { margin: 0; }
+.h5-notice-x { background: none; border: 0; color: var(--hx-muted); font-size: 13px; text-decoration: underline; cursor: pointer; padding: 6px; }
+.h5-notice-x:hover { color: #fff; }
+.h5-trip-moved { color: #9fb8ff; }
+
 /* ---------- small screens ---------- */
 @media (max-width: 767.98px) {
   .h5-ticket { grid-template-columns: 1fr; }
@@ -150,6 +204,10 @@
   .h5-t-pax li > small { display: none; }
   .h5-ticket-next, .h5-ticket-side { grid-template-columns: 1fr; }
   .h5-trip-row { grid-template-columns: 64px minmax(0, 1fr); }
+  .h5-opt, .h5-notice { flex-direction: column; align-items: stretch; }
+  .h5-chg-pay { grid-template-columns: 1fr; }
+  .h5-at-row.h5-chg-row { grid-template-columns: 80px minmax(0, 1fr) auto; }
+  .h5-chg-row .h5-at-book { grid-column: 1 / -1; }
   .h5-trip-right { grid-column: 2; justify-items: start; text-align: left; grid-auto-flow: column; align-items: center; justify-content: start; gap: 12px; }
 }
 

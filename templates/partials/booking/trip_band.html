@@ -12,9 +12,9 @@
       {% if trip.is_sample %}<span class="h5-sample-tag">Sample trip</span>{% endif %}
     </div>
     <div class="h5-trip-times">
-      <div><b>{{ trip.departure|time:"H:i" }}</b><strong>{{ trip.origin }}</strong><small>Departs</small></div>
+      <div><b>{{ trip.departure|time:"g:i A" }}</b><strong>{{ trip.origin }}</strong><small>Departs</small></div>
       <div class="h5-trip-arrow" aria-hidden="true">&rarr;</div>
-      <div><b>{{ trip.arrival|time:"H:i" }}{% if trip.arrives_next_day %}<sup>+1</sup>{% endif %}</b><strong>{{ trip.destination }}</strong><small>Estimated arrival</small></div>
+      <div><b>{{ trip.arrival|time:"g:i A" }}{% if trip.arrives_next_day %}<sup>+1</sup>{% endif %}</b><strong>{{ trip.destination }}</strong><small>Estimated arrival</small></div>
     </div>
     <div class="h5-trip-chips">
       <span class="h5-chip"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 18v3M16 18v3"/></svg>{{ trip.bus_type }} coach</span>

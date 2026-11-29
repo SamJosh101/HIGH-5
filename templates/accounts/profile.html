@@ -9,7 +9,7 @@
       <div class="text-muted small">{{ user.email }}</div>
     </div>
   </div>
-  <form method="post" novalidate>
+  <form method="post" novalidate data-save-when-changed>
     {% csrf_token %}
     {% include "partials/form_fields.html" %}
     <button type="submit" class="btn btn-primary w-100">Save</button>

@@ -26,7 +26,8 @@
       <h1>Your ticket</h1>
     </div>
     <div class="h5-ticket-chips">
-      {% if is_cancelled %}<span class="h5-tchip off">Cancelled{% if trip_cancelled %} by HIGH 5{% endif %}</span>
+      {% if is_forfeited %}<span class="h5-tchip off">Given up</span>
+      {% elif is_cancelled %}<span class="h5-tchip off">Cancelled{% if trip_cancelled %} by HIGH 5{% endif %}</span>
       {% elif booking.status == "COMPLETED" %}<span class="h5-tchip info">Completed</span>
       {% else %}<span class="h5-tchip ok">● Confirmed</span>{% endif %}
       {% if is_paid %}<span class="h5-tchip ok">Paid</span>
@@ -58,10 +59,10 @@
   <div class="h5-ticket-side h5-no-print">
     <section class="h5-tcard">
       <h2>Keep a copy</h2>
-      <p>Print it, or save it as PDF from the print window.{% if user.email and not is_cancelled %} You can also have it emailed to {{ user.email }}.{% endif %}</p>
+      <p>Print it, or save it as PDF from the print window.{% if user.email and not is_void %} You can also have it emailed to {{ user.email }}.{% endif %}</p>
       <div class="h5-tcard-btns">
         <button type="button" class="h5-tbtn" onclick="window.print()">Print ticket</button>
-        {% if not is_cancelled and user.email %}
+        {% if not is_void and user.email %}
         <form method="post" action="{% url 'bookings:ticket-email' booking.booking_ref %}">{% csrf_token %}<button type="submit" class="h5-tbtn">Email it again</button></form>
         {% endif %}
       </div>
@@ -70,10 +71,36 @@
     <section class="h5-tcard">
       {% if can_cancel %}
         <h2>Cancel this booking</h2>
-        <p>Free until {{ cancel_until|date:"D j M, H:i" }} ({{ cutoff_hours }} h before departure).{% if is_paid %} You'll be refunded in full.{% endif %}</p>
+        {% if moved_by_company and window == "late" %}
+        <p>HIGH 5 moved this trip, so you can cancel with a full refund until it leaves ({{ departure|date:"D j M, g:i A" }}).</p>
+        {% else %}
+        <p>Free until {{ cancel_until|date:"D j M, g:i A" }} ({{ cutoff_hours }} h before departure).{% if is_paid %} You'll be refunded in full.{% endif %}</p>
+        {% endif %}
         <button type="button" id="cancelBookingBtn" class="h5-tbtn danger"
                 data-cancel-url="{% url 'bookings:booking-cancel' booking.booking_ref %}">Cancel booking…</button>
         <p id="cancelBookingMessage" class="h5-tcard-msg" role="status" aria-live="polite"></p>
+      {% elif window == "late" %}
+        <h2>Can't make this trip?</h2>
+        <p>Free cancellation ended at {{ cancel_until|date:"g:i A" }} ({{ cutoff_hours }} h before departure). You can still:</p>
+        <div class="h5-opt is-move">
+          <div><h3>Move to another trip</h3><p>Any route. Change fee: {{ change_fee_percent }}% of what you paid = <b>{{ currency }}{{ change_fee|floatformat:"-2g" }}</b>, plus the difference if the new trip costs more.</p></div>
+          <a class="h5-tbtn primary" href="{% url 'bookings:change-trip' booking.booking_ref %}">Choose a trip →</a>
+        </div>
+        <form class="h5-opt is-lose" method="post" action="{% url 'bookings:booking-forfeit' booking.booking_ref %}"
+              onsubmit="return confirm('Give up this booking? Your seats are released and the {{ currency }}{{ amount_paid|floatformat:"-2g" }} you paid is not refunded.')">
+          {% csrf_token %}
+          <div><h3>Cancel without a refund</h3><p>Your seats are released. The {{ currency }}{{ amount_paid|floatformat:"-2g" }} you paid is not refunded.</p></div>
+          <button type="submit" class="h5-tbtn danger">Give up…</button>
+        </form>
+      {% elif window == "missed" %}
+        <h2>Missed your bus?</h2>
+        <p>You can move to a later trip on any route with a {{ change_fee_percent }}% change fee ({{ currency }}{{ change_fee|floatformat:"-2g" }}, plus any fare difference).</p>
+        <p class="h5-clock">Until {{ missed_until|date:"D j M, g:i A" }} – after that the ticket is forfeited.</p>
+        <a class="h5-tbtn primary" href="{% url 'bookings:change-trip' booking.booking_ref %}">Choose a later trip →</a>
+      {% elif is_forfeited %}
+        <h2>Booking given up</h2>
+        <p>You gave up this booking on {{ booking.cancelled_at|date:"D j M, g:i A" }}, inside the last {{ cutoff_hours }} hours, so it was not refunded.</p>
+        <a class="h5-tbtn" href="{% url 'bookings:search' %}">Book another trip</a>
       {% elif is_cancelled %}
         <h2>Booking cancelled</h2>
         <p>{% if trip_cancelled %}HIGH 5 cancelled this trip.{% else %}You cancelled this booking.{% endif %}{% if is_refunded %} What you paid is marked refunded.{% endif %}</p>

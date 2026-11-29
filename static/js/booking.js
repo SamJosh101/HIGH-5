@@ -67,9 +67,11 @@
              <i aria-hidden="true">✓</i><span>I'm travelling – use my details</span><em>Clear</em>
            </button>`
         : "";
+      // Passenger 2 onwards are other people (the server checks this too).
+      const otherHint = i > 1 ? `<p class="h5-pax-other">Another traveller – not Passenger 1</p>` : "";
       passengerCard.innerHTML = `
         <h3>Passenger ${i}${seatChip}</h3>
-        ${meToggle}
+        ${meToggle}${otherHint}
 
         <div class="h5-form-group">
           <label for="passenger-name-${i}">Full name</label>
@@ -91,11 +93,14 @@
               type="tel"
               id="passenger-phone-${i}"
               name="passenger_phone"
-              placeholder="+234 801 234 5678"
-              maxlength="16"
+              placeholder="+234 803 123 4567"
+              maxlength="20"
+              inputmode="tel"
               autocomplete="off"
+              aria-describedby="passenger-phone-hint-${i}"
               required
             >
+            <small class="h5-field-hint" id="passenger-phone-hint-${i}">Nigerian mobile, e.g. +234 803 123 4567</small>
           </div>
 
           <div class="h5-form-group">
@@ -114,7 +119,7 @@
       passengerFields.appendChild(passengerCard);
 
       passengerCard.querySelector("[name='passenger_name']").value = prev.name;
-      passengerCard.querySelector("[name='passenger_phone']").value = prev.phone;
+      passengerCard.querySelector("[name='passenger_phone']").value = prev.phone || PHONE_PREFIX;
       passengerCard.querySelector("[name='passenger_email']").value = prev.email;
 
       const toggle = passengerCard.querySelector(".h5-me-toggle");
@@ -124,6 +129,21 @@
       }
     }
   }
+
+  // Nigerian mobile numbers, same rule as accounts/phones.py on the server:
+  // 0803 123 4567, +234 803 123 4567, 2348031234567 ... -> "+2348031234567".
+  const PHONE_PREFIX = "+234 ";
+  function nigerianPhone(raw) {
+    let digits = String(raw || "").replace(/[\s\-().]/g, "");
+    if (digits.startsWith("+")) {
+      digits = digits.slice(1);
+      if (!digits.startsWith("234")) return null;
+    }
+    if (digits.startsWith("234")) digits = digits.slice(3);
+    else if (digits.startsWith("0")) digits = digits.slice(1);
+    return /^[789][01]\d{8}$/.test(digits) ? `+234${digits}` : null;
+  }
+  const phoneBlank = (raw) => ["", "234"].includes(String(raw || "").replace(/[\s\-().+]/g, ""));
 
   // The logged-in user's own details (from the page), for "I'm travelling".
   const me = {
@@ -137,7 +157,7 @@
     const phone = card.querySelector("[name='passenger_phone']");
     toggle.setAttribute("aria-pressed", String(on));
     name.value = on ? me.name : "";
-    phone.value = on ? me.phone : "";
+    phone.value = on && me.phone ? me.phone : PHONE_PREFIX;
     // no phone on the account yet: let them type it
     if (on && !me.phone) phone.focus();
     if (!on) name.focus();
@@ -236,10 +256,36 @@
     // Confirm that every passenger has the required details.
     if (
       passengers.length < 1 ||
-      passengers.some((p) => !p.full_name || !p.phone)
+      passengers.some((p) => !p.full_name || phoneBlank(p.phone))
     ) {
       showMessage("Please complete the name and phone number for every passenger.", true);
       return;
+    }
+
+    // Real Nigerian mobile numbers only, sent in one format.
+    for (let i = 0; i < passengers.length; i++) {
+      const phone = nigerianPhone(passengers[i].phone);
+      const input = passengerCards[i].querySelector("[name='passenger_phone']");
+      input.classList.toggle("is-invalid", !phone);
+      if (!phone) {
+        input.focus();
+        showMessage(`Passenger ${i + 1}: enter a Nigerian mobile number, e.g. 0803 123 4567 or +234 803 123 4567.`, true);
+        return;
+      }
+      passengers[i].phone = phone;
+    }
+
+    // Passenger 2 onwards must be different people from the ones before.
+    for (let i = 1; i < passengers.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const sameName = passengers[i].full_name.toLowerCase() === passengers[j].full_name.toLowerCase();
+        const samePhone = passengers[i].phone === passengers[j].phone;
+        if (sameName || samePhone) {
+          passengerCards[i].querySelector(`[name='${sameName ? "passenger_name" : "passenger_phone"}']`).focus();
+          showMessage(`Passenger ${i + 1} has the same ${sameName ? "name" : "phone number"} as Passenger ${j + 1}. Each passenger must be a different person with their own number.`, true);
+          return;
+        }
+      }
     }
 
     const csrfToken = form.querySelector(

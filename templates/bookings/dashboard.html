@@ -20,6 +20,35 @@
   <a class="h5-tbtn primary" href="{% url 'bookings:search' %}">Book a trip →</a>
 </div>
 
+{% if notices or missed %}
+<div class="h5-notices">
+  {% for item in missed %}{% with b=item.booking s=item.booking.schedule %}
+  <div class="h5-notice is-missed">
+    <div><b>You missed your bus: {{ s.route.origin }} → {{ s.route.destination }}, {{ s.departure_date|date:"D j M" }} {{ s.departure_time|time:"g:i A" }}</b>
+      <p>Move to a later trip on any route (change fee {{ change_fee_percent }}% of what you paid, plus any fare difference) until {{ item.until|date:"D j M, g:i A" }}. After that the ticket is forfeited.</p></div>
+    <a class="h5-tbtn primary" href="{% url 'bookings:change-trip' b.booking_ref %}">Choose a trip →</a>
+  </div>
+  {% endwith %}{% endfor %}
+  {% for b in notices %}{% with s=b.schedule %}
+  <div class="h5-notice {% if b.notice == 'TRIP_CANCELLED' %}is-cancelled{% else %}is-moved{% endif %}">
+    <div>
+      {% if b.notice == "TRIP_CANCELLED" %}
+      <b>HIGH 5 cancelled your trip: {{ s.route.origin }} → {{ s.route.destination }}, {{ s.departure_date|date:"D j M" }} {{ s.departure_time|time:"g:i A" }}</b>
+      <p>{% if b.payment_status == "REFUNDED" %}Your {{ CURRENCY }}{{ b.amount_paid|floatformat:"-2g" }} is refunded in full.{% else %}Your booking is cancelled.{% endif %} We emailed everyone on the booking. Sorry about that.</p>
+      {% else %}
+      <b>HIGH 5 moved your trip: {{ s.route.origin }} → {{ s.route.destination }} now leaves {{ s.departure_date|date:"D j M" }} at {{ s.departure_time|time:"g:i A" }}</b>
+      <p>It was {{ b.notice_text }}. Your seats stay the same. If the new time doesn't suit you, cancel for a full refund until the bus leaves.</p>
+      {% endif %}
+    </div>
+    <div class="h5-notice-btns">
+      <a class="h5-tbtn" href="{% url 'bookings:ticket-detail' b.booking_ref %}">{% if b.notice == "TRIP_CANCELLED" %}See booking{% else %}View ticket{% endif %}</a>
+      <form method="post" action="{% url 'bookings:notice-dismiss' b.booking_ref %}">{% csrf_token %}<button type="submit" class="h5-notice-x" aria-label="Dismiss this notice">Dismiss</button></form>
+    </div>
+  </div>
+  {% endwith %}{% endfor %}
+</div>
+{% endif %}
+
 <div class="h5-trips-card" data-trip-tabs>
   <div class="h5-trip-tabs" role="tablist" aria-label="Bookings">
     <button type="button" role="tab" id="tab-upcoming" aria-controls="upcoming" aria-selected="true">Upcoming · {{ upcoming_bookings|length }}</button>

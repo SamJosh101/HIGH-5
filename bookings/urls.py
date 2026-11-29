@@ -36,4 +36,7 @@ urlpatterns = [
     name="ticket-detail",
     ),
     path("ticket/<str:booking_ref>/email/", views.ticket_email, name="ticket-email"),
+    path("ticket/<str:booking_ref>/change/", views.change_trip, name="change-trip"),
+    path("ticket/<str:booking_ref>/forfeit/", views.booking_forfeit, name="booking-forfeit"),
+    path("ticket/<str:booking_ref>/dismiss-notice/", views.notice_dismiss, name="notice-dismiss"),
 ]

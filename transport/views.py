@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Q
+from django.views.decorators.http import require_POST
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
@@ -25,6 +26,22 @@ def _cancel_bookings_note(request, schedule):
     if sent:
         return note + f" {sent} email{'s' if sent != 1 else ''} sent to the travellers."
     return note + " The emails to the travellers could not be sent (check the email settings)."
+
+
+def _moved_bookings_note(request, schedule, old_departure):
+    """The company changed a trip's date or time: flag its bookings (they may
+    now cancel with a full refund until departure) and email everyone on them."""
+    from bookings.emails import send_trip_moved_emails
+    from bookings.services import mark_trip_moved
+
+    ids = mark_trip_moved(schedule, old_departure)
+    if not ids:
+        return ""
+    note = f"{len(ids)} booking{'s' if len(ids) != 1 else ''} told about the new time."
+    sent = send_trip_moved_emails(ids, request.build_absolute_uri("/"))
+    if sent:
+        return note + f" {sent} email{'s' if sent != 1 else ''} sent."
+    return note + " The emails could not be sent (check the email settings)."
 
 
 # Buses an admin has taken off the road. They can't be given new trips, and the
@@ -213,6 +230,7 @@ def schedule_create(request):
 def schedule_edit(request, pk):
     schedule = get_object_or_404(Schedule.objects.select_related("route", "bus"), pk=pk)
     was_status = schedule.status  # the form changes `schedule` in place when it validates
+    was_departure = schedule.departure_datetime
     form = ScheduleForm(request.POST or None, instance=schedule)
     # Keep the trip's own route and bus in the lists even if they were retired
     # since, so an old trip can still be edited (for example marked Completed).
@@ -235,6 +253,9 @@ def schedule_edit(request, pk):
             note = ""
             if was_status != Schedule.Status.CANCELLED and updated.status == Schedule.Status.CANCELLED:
                 note = " " + _cancel_bookings_note(request, updated)
+            elif updated.status == Schedule.Status.SCHEDULED and updated.departure_datetime != was_departure:
+                moved = _moved_bookings_note(request, updated, was_departure)
+                note = f" {moved}" if moved else ""
             messages.success(request, "Schedule updated." + note)
             return redirect("transport:schedule_list")
     return render(request, "transport/schedule_form.html", {"form": form, "title": "Update schedule", "object": schedule})
@@ -250,8 +271,9 @@ def schedule_passengers(request, pk):
     # Live bookings only: confirmed (still to travel) or completed (already travelled).
     bookings = list(
         Booking.objects.filter(schedule=schedule)
-        .exclude(status=Booking.Status.CANCELLED)
+        .exclude(status__in=(Booking.Status.CANCELLED, Booking.Status.FORFEITED))
         .select_related("passenger")
+        .prefetch_related("changes")
     )
     travellers = sorted(
         PassengerDetail.objects.filter(booking__in=bookings).select_related("booking", "booking__passenger"),
@@ -268,13 +290,34 @@ def schedule_passengers(request, pk):
         "booking_count": len(bookings),
         "seats_taken": seats_taken,
         "fill": round(seats_taken * 100 / total_seats) if total_seats else 0,
-        "paid_amount": sum(b.total_amount for b in paid),
+        "paid_amount": sum(b.amount_paid for b in paid),
         "paid_seats": sum(b.seats_booked for b in paid),
         "unpaid_amount": sum(b.total_amount for b in unpaid),
         "unpaid_seats": sum(b.seats_booked for b in unpaid),
         "unpaid_bookings": len(unpaid),
         "cancelled_bookings": Booking.objects.filter(schedule=schedule, status=Booking.Status.CANCELLED).count(),
+        "forfeited_bookings": Booking.objects.filter(schedule=schedule, status=Booking.Status.FORFEITED).count(),
+        "boarded_count": sum(1 for t in travellers if t.boarded),
     })
+
+
+@require_POST
+@admin_required
+def schedule_boarded(request, pk):
+    """Save the "Boarded" ticks of a trip's passenger list. A booking where
+    nobody boarded (once boarding was recorded) counts as a missed bus: the
+    passenger may move it to a later trip for 24 hours."""
+    from bookings.models import Booking, PassengerDetail
+
+    schedule = get_object_or_404(Schedule, pk=pk)
+    ticked = {int(v) for v in request.POST.getlist("boarded") if v.isdigit()}
+    travellers = PassengerDetail.objects.filter(booking__schedule=schedule).exclude(
+        booking__status__in=(Booking.Status.CANCELLED, Booking.Status.FORFEITED))
+    travellers.filter(pk__in=ticked).update(boarded=True)
+    travellers.exclude(pk__in=ticked).update(boarded=False)
+    boarded = travellers.filter(boarded=True).count()
+    messages.success(request, f"Boarding saved: {boarded} of {travellers.count()} travellers on board.")
+    return redirect("transport:schedule_passengers", pk=schedule.pk)
 
 
 @admin_required

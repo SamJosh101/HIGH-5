@@ -1,5 +1,5 @@
-"""Booking emails: the ticket after booking, and the notice when HIGH 5
-cancels a trip.
+"""Booking emails: the ticket after booking, and the notices when HIGH 5
+cancels a trip or moves it to a new date or time.
 
 Both go to the account that booked and to every traveller on the booking who
 gave an email (each address once). Sending never breaks the page: a failure
@@ -91,7 +91,7 @@ def send_trip_cancelled_emails(booking_ids, base_url):
     bookings = (
         Booking.objects.filter(pk__in=list(booking_ids))
         .select_related("schedule", "schedule__route", "schedule__bus", "passenger")
-        .prefetch_related("passengers")
+        .prefetch_related("passengers", "changes")
     )
     search_url = base_url.rstrip("/") + reverse("bookings:search")
     messages = []
@@ -112,3 +112,32 @@ def send_trip_cancelled_emails(booking_ids, base_url):
             }
             messages.append(_message(subject, "trip_cancelled", context, address))
     return len(_send_all(messages, "trip cancelled"))
+
+
+def send_trip_moved_emails(booking_ids, base_url):
+    """Tell everyone on these bookings that HIGH 5 changed the trip's date or
+    time (the old time is in booking.notice_text). Returns how many emails were sent."""
+    bookings = (
+        Booking.objects.filter(pk__in=list(booking_ids))
+        .select_related("schedule", "schedule__route", "schedule__bus", "passenger")
+        .prefetch_related("passengers", "changes")
+    )
+    messages = []
+    for booking in bookings:
+        facts = ticket_facts(booking)
+        route = facts["route"]
+        subject = (
+            f"New time for your trip: {route.origin} → {route.destination}, now "
+            f"{facts['departure']:%a} {facts['departure'].day} {facts['departure']:%b} ({booking.booking_ref})"
+        )
+        ticket_url = base_url.rstrip("/") + reverse("bookings:ticket-detail", args=[booking.booking_ref])
+        for address, name, is_booker in _recipients(booking, facts["travellers"]):
+            context = {
+                **facts,
+                "first_name": _first_name(name),
+                "is_booker": is_booker,
+                "booker_name": booking.passenger.full_name,
+                "ticket_url": ticket_url,
+            }
+            messages.append(_message(subject, "trip_moved", context, address))
+    return len(_send_all(messages, "trip moved"))

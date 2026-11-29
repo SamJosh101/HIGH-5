@@ -4,13 +4,14 @@
   <div class="h5-trip-date"><small>{{ s.departure_date|date:"M" }}</small><b>{{ s.departure_date|date:"d" }}</b><i>{{ s.departure_date|date:"D" }}</i></div>
   <div>
     <h3>{{ s.route.origin }}<em>→</em>{{ s.route.destination }}</h3>
-    <p>{{ s.departure_time|time:"H:i" }}{% if s.departure_date.year != today.year %} {{ s.departure_date|date:"Y" }}{% endif %} ·
+    <p>{{ s.departure_time|time:"g:i A" }}{% if s.departure_date.year != today.year %} {{ s.departure_date|date:"Y" }}{% endif %} ·
       {% if booking.seat_list %}Seat{{ booking.seats_booked|pluralize }} {{ booking.seat_list }}{% else %}{{ booking.seats_booked }} seat{{ booking.seats_booked|pluralize }}{% endif %} ·
-      <span class="h5-trip-ref">{{ booking.booking_ref }}</span>{% if booking.status == "CANCELLED" and s.status == "CANCELLED" %} · cancelled by HIGH 5{% endif %}</p>
+      <span class="h5-trip-ref">{{ booking.booking_ref }}</span>{% if booking.status == "CANCELLED" and s.status == "CANCELLED" %} · cancelled by HIGH 5{% elif booking.notice == "TRIP_MOVED" and booking.status == "CONFIRMED" %} · <span class="h5-trip-moved">moved by HIGH 5</span>{% endif %}</p>
   </div>
   <div class="h5-trip-right">
-    <b>{{ CURRENCY }}{{ booking.total_amount|floatformat:"-2g" }}</b>
+    <b>{{ CURRENCY }}{{ booking.amount_paid|floatformat:"-2g" }}</b>
     {% if booking.status == "CANCELLED" %}<span class="h5-tchip off">Cancelled{% if booking.payment_status == "REFUNDED" %} · Refunded{% endif %}</span>
+    {% elif booking.status == "FORFEITED" %}<span class="h5-tchip off">Given up · not refunded</span>
     {% elif booking.status == "COMPLETED" %}<span class="h5-tchip info">Completed</span>
     {% elif booking.payment_status == "PAID" %}<span class="h5-tchip ok">Paid</span>
     {% elif past %}<span class="h5-tchip wait">Departed · not paid</span>

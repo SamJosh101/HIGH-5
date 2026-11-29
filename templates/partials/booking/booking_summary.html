@@ -8,7 +8,7 @@
   <div class="h5-book-head"><h2 id="h5SumTitle">Booking summary</h2><span>Check before you confirm</span></div>
   <dl class="h5-sum-rows">
     <div><dt>Route</dt><dd>{{ trip.origin }} &rarr; {{ trip.destination }}</dd></div>
-    <div><dt>Date &amp; time</dt><dd>{{ trip.date|date:"D, j M" }} · {{ trip.departure|time:"H:i" }}</dd></div>
+    <div><dt>Date &amp; time</dt><dd>{{ trip.date|date:"D, j M" }} · {{ trip.departure|time:"g:i A" }}</dd></div>
     <div class="h5-sum-pax">
       <dt id="h5PaxLabel">Passengers</dt>
       <dd class="h5-sum-stepper">

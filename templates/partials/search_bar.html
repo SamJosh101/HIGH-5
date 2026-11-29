@@ -4,17 +4,36 @@
   keeps the values after searching. The server must validate them again.
   Optional: extra_class="h5-in" (entrance animation) and hints=True (small help
   text under each field and a longer button label, used on the homepage).
+  With `search_cities` (origins, destinations) and `route_pairs` in the context,
+  From/To are dropdowns of the cities HIGH 5 serves; "To" then only offers
+  places with a route from the chosen "From" (high5.js). Otherwise free text.
 {% endcomment %}
 <form class="h5-search {{ extra_class }}" method="get" action="{% url 'bookings:search' %}" id="h5Search" role="search">
   <div class="h5-field">
     <label for="s-origin">From</label>
+    {% if search_cities %}
+    <select id="s-origin" name="origin" required>
+      <option value="">Choose a city</option>
+      {% with picked=request.GET.origin|default:'' %}{% if picked and picked not in search_cities.0 %}<option value="{{ picked }}" selected>{{ picked }}</option>{% endif %}
+      {% for city in search_cities.0 %}<option value="{{ city }}"{% if city|lower == picked|lower %} selected{% endif %}>{{ city }}</option>{% endfor %}{% endwith %}
+    </select>
+    {% else %}
     <input id="s-origin" name="origin" placeholder="Departure city" autocomplete="off" required value="{{ request.GET.origin|default:'' }}">
+    {% endif %}
     {% if hints %}<span class="h5-hint">Where you start</span>{% endif %}
   </div>
   <button class="h5-swap" type="button" aria-label="Swap departure and destination">&#8644;</button>
   <div class="h5-field">
     <label for="s-dest">To</label>
+    {% if search_cities %}
+    <select id="s-dest" name="destination" required>
+      <option value="">Choose a city</option>
+      {% with picked=request.GET.destination|default:'' %}{% if picked and picked not in search_cities.1 %}<option value="{{ picked }}" selected>{{ picked }}</option>{% endif %}
+      {% for city in search_cities.1 %}<option value="{{ city }}"{% if city|lower == picked|lower %} selected{% endif %}>{{ city }}</option>{% endfor %}{% endwith %}
+    </select>
+    {% else %}
     <input id="s-dest" name="destination" placeholder="Destination city" autocomplete="off" required value="{{ request.GET.destination|default:'' }}">
+    {% endif %}
     {% if hints %}<span class="h5-hint">Where you're going</span>{% endif %}
   </div>
   <div class="h5-field">
@@ -33,3 +52,4 @@
   </div>
   <button class="h5-go" type="submit"><span>{% if hints %}Search trips{% else %}Search{% endif %}</span><span class="h5-go-arrow">&rarr;</span></button>
 </form>
+{% if route_pairs %}{{ route_pairs|json_script:"h5-route-pairs" }}{% endif %}

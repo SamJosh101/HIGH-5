@@ -1,5 +1,6 @@
-{# One status pill for a booking: Cancelled / Completed, otherwise its payment state. #}
+{# One status pill for a booking: Cancelled / Forfeited / Completed, otherwise its payment state. #}
 {% if booking.status == "CANCELLED" %}<span class="h5-status">Cancelled</span>
+{% elif booking.status == "FORFEITED" %}<span class="h5-status danger">Given up</span>
 {% elif booking.status == "COMPLETED" %}<span class="h5-status info">Completed</span>
 {% elif booking.payment_status == "PAID" %}<span class="h5-status success">Paid</span>
 {% elif booking.payment_status == "REFUNDED" %}<span class="h5-status">Refunded</span>

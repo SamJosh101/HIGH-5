@@ -4,7 +4,9 @@ from django.utils import timezone
 
 from rest_framework import serializers
 
-from accounts.models import phone_validator
+from django.core.exceptions import ValidationError as DjangoValidationError
+
+from accounts.phones import normalize_phone
 from .models import Booking, PassengerDetail
 from .services import create_booking
 
@@ -12,10 +14,20 @@ from .services import create_booking
 class PassengerDetailInputSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=150)
 
-    phone = serializers.CharField(
-        max_length=16,
-        validators=[phone_validator]
-    )
+    # Any common way of typing a Nigerian mobile; stored as +234XXXXXXXXXX.
+    phone = serializers.CharField(max_length=24)
+
+    def validate_phone(self, value):
+        try:
+            return normalize_phone(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.messages[0])
+
+    def validate_full_name(self, value):
+        value = " ".join(value.split())
+        if len(value) < 2 or not any(ch.isalpha() for ch in value):
+            raise serializers.ValidationError("Enter the traveller's full name.")
+        return value
 
     email = serializers.EmailField(
         required=False,
@@ -85,6 +97,22 @@ class BookingCreateSerializer(serializers.Serializer):
                     "You can book a maximum of 10 seats at once."
                 )
             })
+
+        # Passenger 2 onwards must be other people: no two travellers on one
+        # booking may share a name or a phone number.
+        names, phones = set(), set()
+        for number, traveller in enumerate(passengers, start=1):
+            name = traveller["full_name"].casefold()
+            if name in names:
+                raise serializers.ValidationError({"passengers": (
+                    f"Passenger {number} has the same name as another traveller. "
+                    "Each passenger must be a different person.")})
+            if traveller["phone"] in phones:
+                raise serializers.ValidationError({"passengers": (
+                    f"Passenger {number} has the same phone number as another traveller. "
+                    "Give each passenger their own number.")})
+            names.add(name)
+            phones.add(traveller["phone"])
 
         return attrs
 

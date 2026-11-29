@@ -29,9 +29,9 @@
   <tbody>
   {% for booking in bookings %}
     <tr>
-      <td><span class="h5-ref">{{ booking.booking_ref }}</span><small>booked {{ booking.booked_at|date:"j M, H:i" }}</small></td>
+      <td><span class="h5-ref">{{ booking.booking_ref }}</span><small>booked {{ booking.booked_at|date:"j M, g:i A" }}</small></td>
       <td data-label="Passenger">{{ booking.passenger.full_name }}<small>{{ booking.passenger.email }}</small></td>
-      <td data-label="Trip">{{ booking.schedule.route.origin }}<span class="h5-arrow">→</span>{{ booking.schedule.route.destination }}<small>{{ booking.schedule.departure_date|date:"D j M" }} · {{ booking.schedule.departure_time|time:"H:i" }} · {{ booking.seats_booked }} seat{{ booking.seats_booked|pluralize }}</small></td>
+      <td data-label="Trip">{{ booking.schedule.route.origin }}<span class="h5-arrow">→</span>{{ booking.schedule.route.destination }}<small>{{ booking.schedule.departure_date|date:"D j M" }} · {{ booking.schedule.departure_time|time:"g:i A" }} · {{ booking.seats_booked }} seat{{ booking.seats_booked|pluralize }}</small></td>
       <td data-label="Amount">{{ CURRENCY }}{{ booking.total_amount|floatformat:"-2g" }}</td>
       <td>{% include "dashboard/_booking_status.html" %}</td>
       <td class="h5-actions"><a href="{% url 'dashboard:booking_detail' booking.pk %}">Details</a></td>

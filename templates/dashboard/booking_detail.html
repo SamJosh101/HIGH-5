@@ -9,11 +9,12 @@
 <dl class="h5-details">
   <dt>Passenger</dt><dd>{{ booking.passenger.full_name }}<small class="d-block h5-muted">{{ booking.passenger.email }}</small></dd>
   <dt>Route</dt><dd>{{ booking.schedule.route.origin }}<span class="h5-arrow">→</span>{{ booking.schedule.route.destination }}</dd>
-  <dt>Departure</dt><dd>{{ booking.schedule.departure_date|date:"l j F Y" }} at {{ booking.schedule.departure_time|time:"H:i" }}</dd>
+  <dt>Departure</dt><dd>{{ booking.schedule.departure_date|date:"l j F Y" }} at {{ booking.schedule.departure_time|time:"g:i A" }}</dd>
   <dt>Bus</dt><dd><span class="h5-ref">{{ booking.schedule.bus.name_or_plate }}</span> · {{ booking.schedule.bus.get_bus_type_display }}</dd>
   <dt>Seats</dt><dd>{{ booking.seats_booked }}{% if booking.seat_list %} · {{ booking.seat_list }}{% endif %}</dd>
   {% for p in booking.passengers.all %}<dt>{% if forloop.first %}Travellers{% endif %}</dt><dd>{{ p.full_name }} · {{ p.phone }}{% if p.seat_number %} · Seat <b>{{ p.seat_number }}</b>{% endif %}</dd>{% endfor %}
-  <dt>Amount</dt><dd>{{ CURRENCY }}{{ booking.total_amount|floatformat:"-2g" }}</dd>
+  <dt>Amount</dt><dd>{{ CURRENCY }}{{ booking.total_amount|floatformat:"-2g" }}{% if booking.changes.all %} · total paid with trip changes <b>{{ CURRENCY }}{{ booking.amount_paid|floatformat:"-2g" }}</b>{% endif %}</dd>
+  {% for c in booking.changes.all %}<dt>{% if forloop.first %}Trip changes{% endif %}</dt><dd>{{ c.created_at|date:"j M Y, g:i A" }} · {{ c.get_reason_display }} · from {{ c.from_schedule.route.origin }} → {{ c.from_schedule.route.destination }} {{ c.from_schedule.departure_date|date:"j M" }} {{ c.from_schedule.departure_time|time:"g:i A" }} · paid {{ CURRENCY }}{{ c.amount_paid|floatformat:"-2g" }} (fee {{ CURRENCY }}{{ c.change_fee|floatformat:"-2g" }}{% if c.fare_difference %} + fare difference {{ CURRENCY }}{{ c.fare_difference|floatformat:"-2g" }}{% endif %})</dd>{% endfor %}
   <dt>Booking status</dt><dd>{{ booking.get_status_display }}</dd>
   <dt>Payment</dt><dd>{{ booking.get_payment_status_display }}</dd>
   {% if booking.payment_status == "PENDING" and booking.status != "CANCELLED" %}
@@ -27,9 +28,9 @@
     </form>
   </dd>
 {% endif %}
-  <dt>Booked</dt><dd>{{ booking.booked_at|date:"j F Y, H:i" }}</dd>
-  {% if booking.paid_at %}<dt>Paid on</dt><dd>{{ booking.paid_at|date:"j F Y, H:i" }}</dd>{% endif %}
-  {% if booking.cancelled_at %}<dt>Cancelled</dt><dd>{{ booking.cancelled_at|date:"j F Y, H:i" }}</dd>{% endif %}
+  <dt>Booked</dt><dd>{{ booking.booked_at|date:"j F Y, g:i A" }}</dd>
+  {% if booking.paid_at %}<dt>Paid on</dt><dd>{{ booking.paid_at|date:"j F Y, g:i A" }}</dd>{% endif %}
+  {% if booking.cancelled_at %}<dt>{% if booking.status == "FORFEITED" %}Given up{% else %}Cancelled{% endif %}</dt><dd>{{ booking.cancelled_at|date:"j F Y, g:i A" }}</dd>{% endif %}
 </dl>
 {% else %}
 <p class="h5-muted">Booking records are not available yet.</p>

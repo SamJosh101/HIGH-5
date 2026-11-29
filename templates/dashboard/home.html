@@ -19,8 +19,8 @@
     {% if almost_full_today %}<em class="warn">{{ almost_full_today }} almost full</em>{% else %}<em>none almost full</em>{% endif %}
   </div>
   <div class="h5-kpi">
-    <a href="{% url 'dashboard:bookings' %}?status=PENDING"><span>Awaiting payment</span><strong>{{ pending_bookings }}</strong>
-    {% if pending_bookings %}<em class="warn">bookings not paid yet</em>{% else %}<em>all paid</em>{% endif %}</a>
+    <a href="{% url 'dashboard:bookings' %}?status=PAID"><span>Confirmed payments</span><strong>{{ confirmed_payments }}</strong>
+    {% if pending_bookings %}<em class="warn">this month · {{ pending_bookings }} older unpaid</em>{% else %}<em>this month · paid when booked</em>{% endif %}</a>
   </div>
 </div>
 
@@ -42,9 +42,9 @@
     <ul class="h5-rows h5-board">
       {% for s in upcoming_departures %}
         <li>
-          <span class="h5-time">{{ s.departure_time|time:"H:i" }}{% if s.departure_date != today %}<small class="d-block">{{ s.departure_date|date:"D j M" }}</small>{% endif %}</span>
+          <span class="h5-time">{{ s.departure_time|time:"g:i A" }}{% if s.departure_date != today %}<small class="d-block">{{ s.departure_date|date:"D j M" }}</small>{% endif %}</span>
           <span><b class="fw-medium">{{ s.route.origin }}</b><span class="h5-arrow">→</span><b class="fw-medium">{{ s.route.destination }}</b>
-            <small>{{ s.bus.name_or_plate }} · {{ s.bus.get_bus_type_display }} · arrives {{ s.arrival_time|time:"H:i" }}</small></span>
+            <small>{{ s.bus.name_or_plate }} · {{ s.bus.get_bus_type_display }} · arrives {{ s.arrival_time|time:"g:i A" }}</small></span>
           <span class="h5-seats"><a class="h5-seats-link" href="{% url 'transport:schedule_passengers' s.pk %}" title="Passenger list">{{ s.seats_taken }} / {{ s.bus.total_seats }} seats · Passengers →</a><span class="h5-fill"><i{% if s.almost_full %} class="full"{% endif %} style="width: {{ s.fill }}%"></i></span></span>
         </li>
       {% empty %}

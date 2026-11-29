@@ -110,3 +110,13 @@ def city_choices():
     origins = sorted(set(routes.values_list("origin", flat=True)), key=str.lower)
     destinations = sorted(set(routes.values_list("destination", flat=True)), key=str.lower)
     return origins, destinations
+
+
+def route_pairs():
+    """{origin: [destinations]} of active routes, so the search bar's "To" list
+    only offers places the chosen departure city has buses to."""
+    Route = apps.get_model("transport", "Route")
+    pairs = {}
+    for origin, destination in Route.objects.filter(is_active=True).values_list("origin", "destination"):
+        pairs.setdefault(origin, set()).add(destination)
+    return {o: sorted(d, key=str.lower) for o, d in sorted(pairs.items(), key=lambda kv: kv[0].lower())}

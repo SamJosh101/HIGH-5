@@ -173,6 +173,12 @@ h1, h2, h3, h4, h5 { color: var(--hx-text); }
   background: transparent; border: 0; outline: 0; color: #fff; font-size: 18px; font-weight: 500;
   padding: 4px 0 2px; width: 100%; color-scheme: dark; min-width: 0;
 }
+.h5-field select {
+  background: transparent; border: 0; outline: 0; color: #fff; font-size: 18px; font-weight: 500;
+  padding: 4px 0 2px; width: 100%; color-scheme: dark; min-width: 0; cursor: pointer; appearance: auto;
+}
+.h5-field select option { background: #0b0e14; color: #fff; }
+.h5-field select:focus-visible { outline: 0; }
 .h5-field input::placeholder { color: #5d6575; font-weight: 400; }
 .h5-field input:focus-visible { outline: 0; }
 .h5-field.is-filled { animation: h5-filled .7s var(--hx-ease); }
@@ -579,6 +585,9 @@ h1, h2, h3, h4, h5 { color: var(--hx-text); }
 .h5-pax-seatcode { display: inline-block; min-width: 44px; text-align: center; padding: 5px 0; border-radius: 9px; background: rgba(47, 107, 255, .16); color: #c9d6ff; font-weight: 700; }
 .h5-tickbox { display: inline-block; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid rgba(255, 255, 255, .3); }
 .h5-pax-foot { color: var(--hx-muted); font-size: 13px; margin-top: 14px; }
+.h5-board input { width: 20px; height: 20px; accent-color: #3ccf8e; cursor: pointer; }
+.h5-board-save { display: flex; justify-content: flex-end; align-items: center; gap: 14px; margin-top: 14px; color: var(--hx-muted); font-size: 14px; }
+.h5-board-save button { font: inherit; cursor: pointer; border: 0; }
 
 @media print {
   .h5-hnav, .h5-hfooter, .h5-admin-sidebar, .h5-no-print, .h5-admin-messages { display: none !important; }

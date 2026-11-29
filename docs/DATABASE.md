@@ -118,11 +118,14 @@ A route has **no intermediate stops** in the SRS (FR-08, §5.1). Pages show depa
 | schedule | FK → `transport.Schedule` | `on_delete=PROTECT`, `related_name="bookings"` |
 | seats_booked | PositiveSmallIntegerField | ≥ 1 |
 | total_amount | DecimalField(10,2) | = fare × seats, **calculated on the server** |
-| status | CharField + choices | `CONFIRMED` / `CANCELLED` / `COMPLETED` (FR-29) |
-| payment_status | CharField + choices | `PENDING` / `PAID` (FR-32) – simulated; an admin marks it paid. A paid booking that the passenger cancels (only allowed before the cutoff) becomes `REFUNDED` and stops counting as revenue |
+| status | CharField + choices | `CONFIRMED` / `CANCELLED` / `COMPLETED` (FR-29) / `FORFEITED` (given up in the last hours before departure: seats freed, money kept, still counts as revenue) |
+| payment_status | CharField + choices | `PENDING` / `PAID` / `REFUNDED` (FR-32) – simulated. Since Nov 2026 a booking is **paid when booked** (`create_booking` sets `PAID`); older bookings may still be `PENDING` and an admin can mark them paid. A paid booking cancelled before the cutoff (or by HIGH 5) becomes `REFUNDED` and stops counting as revenue |
 | paid_at | DateTimeField | null; set automatically the first time `payment_status` becomes `PAID`. Revenue (dashboard, Reports, CSV) is counted on this date. Migration 0002 filled it with `booked_at` for bookings that were already paid |
 | booked_at | DateTimeField | `auto_now_add=True` |
-| cancelled_at | DateTimeField | null |
+| cancelled_at | DateTimeField | null; also set when the booking is forfeited |
+| notice | CharField + choices | `""` / `TRIP_CANCELLED` / `TRIP_MOVED` – HIGH 5 cancelled or re-timed the trip; shown on My Bookings |
+| notice_text | CharField(300) | e.g. the old departure time ("Sat 29 Nov, 7:00 AM") |
+| notice_at, notice_dismissed | DateTimeField null, Boolean | notices show for 30 days or until the passenger dismisses them |
 
 `Index(fields=["schedule", "status"])` – used to count seats taken.
 
@@ -134,6 +137,28 @@ A route has **no intermediate stops** in the SRS (FR-08, §5.1). Pages show depa
 | phone | CharField(16) | same validator as User.phone |
 | email | EmailField | blank allowed |
 | seat_number | CharField(4), null | e.g. `7A`. Filled only when the passenger uses the seat map – a bonus feature (FR-21, SRS §6.3). Booking by **number of seats** must work without it |
+| boarded | BooleanField | ticked by staff on the trip's passenger list (`transport:schedule_boarded`) |
+
+Phones are stored as `+234XXXXXXXXXX` (`accounts/phones.py` normalises `0803…`, `803…`, `+234 803…`). Travellers on one booking must have different names and phone numbers.
+
+### BookingChange *(added, migration 0003)*
+One row each time a passenger moves a booking to another trip.
+
+| Field | Type | Constraints |
+|---|---|---|
+| booking | FK → Booking | `CASCADE`, `related_name="changes"` |
+| from_schedule, to_schedule | FK → `transport.Schedule` | `PROTECT` |
+| reason | CharField + choices | `LATE` (inside the cutoff) / `MISSED` (missed the bus) |
+| change_fee | DecimalField(10,2) | 30% of what was paid for the seats |
+| fare_difference | DecimalField(10,2) | new fares − seats paid, never below 0 (a cheaper trip refunds nothing) |
+| amount_paid | DecimalField(10,2) | fee + difference, paid at once; counts as revenue on `created_at` |
+| created_at | DateTimeField | `auto_now_add` |
+
+**Change rules (decided with Sam, Nov 2026; `bookings/services.py`):**
+- before the cutoff (5 h): cancel with a full refund;
+- last 5 h before departure: give the booking up (`FORFEITED`, no refund) or move it to **any** trip on any route;
+- missed the bus: move to any later trip within 24 h of departure. This applies only once staff have ticked boarding on that trip and nobody on the booking was ticked; after 24 h nothing more can be done;
+- HIGH 5 re-times a trip: passengers are emailed and may cancel with a full refund until departure.
 
 If seat numbers are used: a seat may be held by only one *active* booking per schedule. Enforce in the atomic booking service (below) and, if we denormalise `schedule` onto this table, with `UniqueConstraint(fields=["schedule", "seat_number"], condition=Q(is_active=True))`.
 

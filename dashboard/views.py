@@ -77,6 +77,20 @@ def _greeting(hour):
 
 
 ALMOST_FULL_PERCENT = 80  # a departure this full is flagged amber
+def change_payments(start=None, end=None):
+    """[(paid_at, amount)] paid to move bookings to another trip (change fee plus
+    fare difference), counted as revenue on the day paid. Like bookings,
+    payments on bookings later cancelled (and refunded) are left out."""
+    from bookings.models import Booking, BookingChange
+
+    changes = BookingChange.objects.exclude(booking__status=Booking.Status.CANCELLED)
+    if start:
+        changes = changes.filter(created_at__gte=_day_start(start))
+    if end:
+        changes = changes.filter(created_at__lt=_day_start(end))
+    return list(changes.values_list("created_at", "amount_paid"))
+
+
 CHART_DAYS = 14
 CHART_MONTHS = 6
 
@@ -104,7 +118,9 @@ def admin_home(request):
 
     tomorrow = today + timedelta(days=1)
     month_revenue = paid_in(month_start, tomorrow).aggregate(t=Sum("total_amount"))["t"] or Decimal("0")
+    month_revenue += sum((a for _, a in change_payments(month_start, tomorrow)), Decimal("0"))
     last_revenue = paid_in(last_month_start, last_month_end).aggregate(t=Sum("total_amount"))["t"] or Decimal("0")
+    last_revenue += sum((a for _, a in change_payments(last_month_start, last_month_end)), Decimal("0"))
     month_bookings = in_range(live, month_start, tomorrow).count()
     last_bookings = in_range(live, last_month_start, last_month_end).count()
 
@@ -133,7 +149,8 @@ def admin_home(request):
     daily_bookings = dict.fromkeys(days, 0)
     for booked_at in in_range(live, chart_start, tomorrow).values_list("booked_at", flat=True):
         daily_bookings[_local_day(booked_at)] += 1
-    for paid_at, amount in paid_in(chart_start, tomorrow).values_list("paid_at", "total_amount"):
+    for paid_at, amount in [*paid_in(chart_start, tomorrow).values_list("paid_at", "total_amount"),
+                            *change_payments(chart_start, tomorrow)]:
         daily_revenue[_local_day(paid_at)] += amount
 
     months = []
@@ -142,7 +159,8 @@ def admin_home(request):
         months.insert(0, first)
         first = (first - timedelta(days=1)).replace(day=1)
     monthly_revenue = dict.fromkeys(months, Decimal("0"))
-    for paid_at, amount in paid_in(months[0], tomorrow).values_list("paid_at", "total_amount"):
+    for paid_at, amount in [*paid_in(months[0], tomorrow).values_list("paid_at", "total_amount"),
+                            *change_payments(months[0], tomorrow)]:
         monthly_revenue[_local_day(paid_at).replace(day=1)] += amount
 
     chart = {
@@ -160,6 +178,9 @@ def admin_home(request):
         "bookings_change": _percent_change(month_bookings, last_bookings),
         "today_departures_count": len(today_departures),
         "almost_full_today": sum(s.fill >= ALMOST_FULL_PERCENT for s in today_departures),
+        # Payment is taken when booking, so this counts payments, not a to-do list.
+        "confirmed_payments": paid_in(month_start, tomorrow).count(),
+        # Older bookings made before payment was automatic may still be unpaid.
         "pending_bookings": live.filter(payment_status=Booking.PaymentStatus.PENDING).count(),
         "upcoming_departures": upcoming,
         "recent_bookings": Booking.objects.select_related("schedule__route").order_by("-booked_at")[:5],
@@ -215,7 +236,9 @@ def booking_detail(request, pk):
     Booking = get_booking_model()
     if not Booking:
         return render(request, "dashboard/booking_detail.html", {"booking_model_available": False})
-    booking = get_object_or_404(Booking.objects.select_related("schedule__route", "schedule__bus", "passenger"), pk=pk)
+    booking = get_object_or_404(
+        Booking.objects.select_related("schedule__route", "schedule__bus", "passenger")
+        .prefetch_related("passengers", "changes__from_schedule__route"), pk=pk)
     return render(request, "dashboard/booking_detail.html", {"booking": booking, "booking_model_available": True})
 
 
@@ -280,10 +303,12 @@ def reports(request):
         paid = paid.filter(paid_at__lt=_day_start(end_day + timedelta(days=1)))
 
     if paid is not None:
+        changes = change_payments(start_day, end_day + timedelta(days=1) if end_day else None)
         total_revenue = paid.aggregate(total=Sum("total_amount"))["total"] or Decimal("0.00")
+        total_revenue += sum((a for _, a in changes), Decimal("0"))
         total_bookings = paid.count()
         by_day, by_month = defaultdict(Decimal), defaultdict(Decimal)
-        for paid_at, amount in paid.values_list("paid_at", "total_amount"):
+        for paid_at, amount in [*paid.values_list("paid_at", "total_amount"), *changes]:
             day = _local_day(paid_at)
             by_day[day] += amount
             by_month[day.replace(day=1)] += amount
@@ -311,6 +336,26 @@ def reports(request):
                 timezone.localtime(booking.paid_at).strftime("%Y-%m-%d %H:%M") if booking.paid_at else "",
                 getattr(booking, "payment_status", ""),
                 getattr(booking, "status", ""),
+            ])
+        # Trip-change payments: one row each, on the day they were paid.
+        from bookings.models import Booking as BookingModel, BookingChange
+        moves = (BookingChange.objects.exclude(booking__status=BookingModel.Status.CANCELLED)
+                 .select_related("booking", "booking__passenger", "to_schedule", "to_schedule__route"))
+        if start_day:
+            moves = moves.filter(created_at__gte=_day_start(start_day))
+        if end_day:
+            moves = moves.filter(created_at__lt=_day_start(end_day + timedelta(days=1)))
+        for move in moves.order_by("-created_at"):
+            writer.writerow([
+                move.booking.booking_ref,
+                move.booking.passenger.email,
+                str(move.to_schedule.route),
+                move.to_schedule.departure_datetime,
+                move.booking.seats_booked,
+                move.amount_paid,
+                timezone.localtime(move.created_at).strftime("%Y-%m-%d %H:%M"),
+                "PAID",
+                f"TRIP CHANGE ({move.get_reason_display()})",
             ])
         return response
 

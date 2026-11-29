@@ -19,8 +19,8 @@
   <tbody>
   {% for schedule in schedules %}
     <tr>
-      <td><span class="h5-time">{{ schedule.departure_time|time:"H:i" }}</span><small>{{ schedule.departure_date|date:"D j M Y" }}</small></td>
-      <td>{{ schedule.route.origin }}<span class="h5-arrow">→</span>{{ schedule.route.destination }}<small>arrives {{ schedule.arrival_time|time:"H:i" }}</small></td>
+      <td><span class="h5-time">{{ schedule.departure_time|time:"g:i A" }}</span><small>{{ schedule.departure_date|date:"D j M Y" }}</small></td>
+      <td>{{ schedule.route.origin }}<span class="h5-arrow">→</span>{{ schedule.route.destination }}<small>arrives {{ schedule.arrival_time|time:"g:i A" }}</small></td>
       <td data-label="Bus"><span class="h5-ref">{{ schedule.bus.name_or_plate }}</span><small>{{ schedule.bus.get_bus_type_display }}</small></td>
       <td data-label="Fare">{{ CURRENCY }}{{ schedule.fare|floatformat:"-2g" }}</td>
       <td><span class="h5-status{% if schedule.status == 'SCHEDULED' %} success{% elif schedule.status == 'COMPLETED' %} info{% endif %}">{{ schedule.get_status_display }}</span></td>

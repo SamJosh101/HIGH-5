@@ -18,8 +18,13 @@ User = get_user_model()
 PASSWORD = "Str0ng-Test-Pass!"
 
 
-def traveller(name="Ada Traveller"):
-    return {"full_name": name, "phone": "+2348000000000"}
+_traveller_numbers = iter(range(1, 10_000_000))
+
+
+def traveller(name=None):
+    """A different person each call (same-name / same-phone travellers are refused)."""
+    n = next(_traveller_numbers)
+    return {"full_name": name or f"Traveller {n}", "phone": f"+23480{n:08d}"}
 
 
 class BookingApiTests(TestCase):
@@ -98,18 +103,27 @@ class BookingApiTests(TestCase):
         self.assertEqual(booking.payment_status, Booking.PaymentStatus.REFUNDED)
 
     def test_cancelling_an_unpaid_booking_stays_pending(self):
+        # Older bookings, made before payment was taken when booking, can still be unpaid.
         self.book(self.pat, [traveller()])
+        Booking.objects.update(payment_status=Booking.PaymentStatus.PENDING, paid_at=None)
         self.client.post(reverse("bookings:booking-cancel", args=[Booking.objects.get().booking_ref]))
         self.assertEqual(Booking.objects.get().payment_status, Booking.PaymentStatus.PENDING)
+
+    def test_new_booking_is_paid_straight_away(self):
+        self.book(self.pat, [traveller()])
+        booking = Booking.objects.get()
+        self.assertEqual(booking.payment_status, Booking.PaymentStatus.PAID)
+        self.assertIsNotNone(booking.paid_at)
 
     def test_payment_date_is_recorded_once(self):
         self.book(self.pat, [traveller()])
         booking = Booking.objects.get()
-        self.assertIsNone(booking.paid_at)
+        first = booking.paid_at
+        self.assertIsNotNone(first)
         booking.payment_status = Booking.PaymentStatus.PAID
         booking.save(update_fields=["payment_status"])
         booking.refresh_from_db()
-        first = booking.paid_at
+        self.assertEqual(booking.paid_at, first)
         self.assertIsNotNone(first)
         booking.save()
         booking.refresh_from_db()
@@ -266,7 +280,7 @@ class SeatSelectionTests(TestCase):
 
     def book(self, user, *seats):
         self.client.force_login(user)
-        passengers = [dict(traveller(f"Rider {seat or i}"), seat=seat) for i, seat in enumerate(seats)]
+        passengers = [dict(traveller(f"Rider {i} {seat}".strip()), seat=seat) for i, seat in enumerate(seats)]
         return self.client.post(reverse("bookings:booking-create"),
                                 {"schedule_id": self.schedule.pk, "passengers": passengers},
                                 content_type="application/json")
@@ -360,7 +374,7 @@ class TicketEmailAndPageTests(TestCase):
         to_ada = next(m for m in mail.outbox if m.to == ["ada@example.com"])
         self.assertIn(ref, to_ada.subject)
         html = to_ada.alternatives[0][0]
-        for text in ("Tunde Bello", "3A", "3B", "4A", "H5-LAG-01", "75,000", "Pending", "View your ticket"):
+        for text in ("Tunde Bello", "3A", "3B", "4A", "H5-LAG-01", "75,000", "Paid", "6:00 AM", "View your ticket"):
             self.assertIn(text, html)
         self.assertIn("75,000", to_ada.body)
         # a traveller's copy has no "View your ticket" (only the booker can open it)
@@ -428,7 +442,7 @@ class TicketEmailAndPageTests(TestCase):
         page = self.client.get(reverse("bookings:dashboard"))
         self.assertContains(page, "Upcoming · 1")
         self.assertContains(page, "Past &amp; cancelled · 1")
-        self.assertContains(page, "Payment pending")
+        self.assertContains(page, '<span class="h5-tchip ok">Paid</span>')
         self.assertContains(page, "h5-trip-row is-past")
 
 
@@ -629,5 +643,238 @@ class CancellationCutoffTests(TestCase):
                                 "cancelBookingBtn")
             page = self.client.get(reverse("bookings:ticket-detail", args=[late.booking_ref]))
             self.assertNotContains(page, "cancelBookingBtn")
-            self.assertContains(page, "Cancellation closed")
-            self.assertContains(page, "up to 5 h before departure")
+            # inside the last 5 hours: move to another trip or give it up
+            self.assertContains(page, "make this trip?")
+            self.assertContains(page, "(5 h before departure)")
+            self.assertContains(page, reverse("bookings:change-trip", args=[late.booking_ref]))
+            self.assertContains(page, reverse("bookings:booking-forfeit", args=[late.booking_ref]))
+
+
+class TravellerDetailsTests(TestCase):
+    """Booking form rules: Nigerian phone numbers, and passenger 2+ are other people."""
+
+    def setUp(self):
+        self.ada = User.objects.create_user(email="ada-pax@example.com", password=PASSWORD,
+                                            full_name="Ada Okafor", email_verified=True)
+        route = Route.objects.create(origin="Lagos", destination="Ibadan", distance_km=130,
+                                     duration_estimate=timedelta(hours=2))
+        bus = Bus.objects.create(name_or_plate="PAX-001", bus_type=Bus.BusType.STANDARD, total_seats=10)
+        self.schedule = Schedule.objects.create(route=route, bus=bus, fare="6000.00", departure_time=time(9, 0),
+                                                departure_date=timezone.localdate() + timedelta(days=2))
+        self.client.force_login(self.ada)
+
+    def book(self, *travellers):
+        return self.client.post(reverse("bookings:booking-create"),
+                                {"schedule_id": self.schedule.pk, "passengers": list(travellers)},
+                                content_type="application/json")
+
+    def test_phone_is_saved_in_one_format(self):
+        self.assertEqual(self.book({"full_name": "Ada Okafor", "phone": "0803 123 4567"}).status_code, 201)
+        self.assertEqual(Booking.objects.get().passengers.get().phone, "+2348031234567")
+
+    def test_bad_phone_is_refused(self):
+        response = self.book({"full_name": "Ada Okafor", "phone": "+234 "})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Nigerian mobile number", str(response.json()))
+
+    def test_passenger_two_must_be_a_different_person(self):
+        same_name = self.book({"full_name": "Ada Okafor", "phone": "08031234567"},
+                              {"full_name": "ada  okafor", "phone": "08039999999"})
+        self.assertIn("Passenger 2 has the same name", str(same_name.json()))
+        same_phone = self.book({"full_name": "Ada Okafor", "phone": "08031234567"},
+                               {"full_name": "Tunde Bello", "phone": "+234 803 123 4567"})
+        self.assertIn("Passenger 2 has the same phone number", str(same_phone.json()))
+        self.assertFalse(Booking.objects.exists())
+        ok = self.book({"full_name": "Ada Okafor", "phone": "08031234567"},
+                       {"full_name": "Tunde Bello", "phone": "08039999999"})
+        self.assertEqual(ok.status_code, 201)
+
+
+class TripChangeTests(TestCase):
+    """Last 5 hours: give the booking up or move it to any trip (30% fee plus any
+    fare difference). Missed bus: move within 24 hours. Decided with Sam, Nov 2026."""
+
+    def setUp(self):
+        self.ada = User.objects.create_user(email="ada-chg@example.com", password=PASSWORD,
+                                            full_name="Ada Okafor", email_verified=True)
+        self.client.force_login(self.ada)
+        self.lagos_ibadan = Route.objects.create(origin="Lagos", destination="Ibadan", distance_km=130,
+                                                 duration_estimate=timedelta(hours=2))
+        self.lagos_abuja = Route.objects.create(origin="Lagos", destination="Abuja", distance_km=760,
+                                                duration_estimate=timedelta(hours=10))
+        self.n = 0
+
+    def trip(self, hours, fare="6000.00", route=None):
+        self.n += 1
+        leaves = timezone.localtime() + timedelta(hours=hours)
+        bus = Bus.objects.create(name_or_plate=f"CHG-{self.n:03d}", bus_type=Bus.BusType.STANDARD, total_seats=10)
+        return Schedule.objects.create(route=route or self.lagos_ibadan, bus=bus, fare=fare,
+                                       departure_date=leaves.date(),
+                                       departure_time=leaves.time().replace(microsecond=0))
+
+    def booking_on(self, schedule, seats=1, status=Booking.Status.CONFIRMED):
+        booking = Booking.objects.create(passenger=self.ada, schedule=schedule, seats_booked=seats,
+                                         total_amount=Decimal(schedule.fare) * seats, status=status)
+        for i in range(seats):
+            booking.passengers.create(full_name=f"Traveller {i}", phone=f"+23480300000{i:02d}",
+                                      seat_number=f"1{'ABCD'[i]}")
+        return booking
+
+    def test_forfeit_in_the_last_hours_frees_the_seats_and_keeps_the_money(self):
+        trip = self.trip(3)
+        booking = self.booking_on(trip)
+        self.client.post(reverse("bookings:booking-forfeit", args=[booking.booking_ref]))
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, Booking.Status.FORFEITED)
+        self.assertNotEqual(booking.payment_status, Booking.PaymentStatus.REFUNDED)  # no refund
+        self.assertEqual(get_available_seats(trip), 10)
+        page = self.client.get(reverse("bookings:ticket-detail", args=[booking.booking_ref]))
+        self.assertContains(page, "Booking given up")
+
+    def test_cannot_forfeit_while_free_cancellation_is_open(self):
+        booking = self.booking_on(self.trip(8))
+        self.client.post(reverse("bookings:booking-forfeit", args=[booking.booking_ref]))
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, Booking.Status.CONFIRMED)
+
+    def test_late_move_to_another_route_charges_fee_plus_difference(self):
+        from .models import BookingChange
+        booking = self.booking_on(self.trip(3, "6000.00"), seats=2)       # paid 12,000
+        abuja = self.trip(30, "20000.00", route=self.lagos_abuja)         # 40,000 for two
+        page = self.client.get(reverse("bookings:change-trip", args=[booking.booking_ref]) + "?origin=&destination=")
+        self.assertContains(page, "Lagos → Abuja")
+        self.client.post(reverse("bookings:change-trip", args=[booking.booking_ref]),
+                         {"schedule": abuja.pk, "seat": ["3A", "3B"]})
+        booking.refresh_from_db()
+        change = BookingChange.objects.get(booking=booking)
+        self.assertEqual(booking.schedule, abuja)
+        self.assertEqual(change.change_fee, Decimal("3600.00"))        # 30% of 12,000
+        self.assertEqual(change.fare_difference, Decimal("28000.00"))  # 40,000 - 12,000
+        self.assertEqual(change.amount_paid, Decimal("31600.00"))
+        self.assertEqual(booking.amount_paid, Decimal("43600.00"))
+        self.assertEqual(sorted(booking.passengers.values_list("seat_number", flat=True)), ["3A", "3B"])
+
+    def test_cheaper_trip_costs_only_the_fee_and_gives_nothing_back(self):
+        booking = self.booking_on(self.trip(3, "6000.00"))
+        cheaper = self.trip(26, "4000.00")
+        self.client.post(reverse("bookings:change-trip", args=[booking.booking_ref]), {"schedule": cheaper.pk})
+        change = booking.changes.get()
+        self.assertEqual((change.change_fee, change.fare_difference, change.amount_paid),
+                         (Decimal("1800.00"), Decimal("0.00"), Decimal("1800.00")))
+
+    def test_cannot_move_while_free_cancellation_is_open(self):
+        booking = self.booking_on(self.trip(8))
+        other = self.trip(30)
+        self.client.post(reverse("bookings:change-trip", args=[booking.booking_ref]), {"schedule": other.pk})
+        self.assertFalse(booking.changes.exists())
+
+    def test_missed_bus_needs_boarding_recorded_and_lasts_24_hours(self):
+        from .services import booking_window
+        left = self.trip(-2)
+        mine = self.booking_on(left)
+        other = self.booking_on(left)
+        # boarding not recorded on that trip: nobody can claim they missed it
+        self.assertIsNone(booking_window(mine)[0])
+        other.passengers.update(boarded=True)
+        self.assertEqual(booking_window(mine)[0], "missed")
+        self.assertIsNone(booking_window(other)[0])  # they travelled
+        self.assertIsNone(booking_window(mine, now=timezone.now() + timedelta(hours=23))[0])
+        self.assertContains(self.client.get(reverse("bookings:dashboard")), "You missed your bus")
+        later = self.trip(5)
+        self.client.post(reverse("bookings:change-trip", args=[mine.booking_ref]), {"schedule": later.pk})
+        mine.refresh_from_db()
+        self.assertEqual(mine.schedule, later)
+        self.assertEqual(mine.changes.get().reason, "MISSED")
+
+    def test_admin_saves_boarded_ticks(self):
+        trip = self.trip(-1)
+        booking = self.booking_on(trip, seats=2)
+        admin = User.objects.create_user(email="ops-chg@example.com", password=PASSWORD, full_name="Ops",
+                                         role=User.Role.ADMIN)
+        first = booking.passengers.order_by("pk").first()
+        self.client.force_login(admin)
+        response = self.client.post(reverse("transport:schedule_boarded", args=[trip.pk]),
+                                    {"boarded": [first.pk]}, follow=True)
+        self.assertContains(response, "1 of 2 travellers on board")
+        self.assertEqual(list(booking.passengers.filter(boarded=True)), [first])
+        self.client.force_login(self.ada)
+        self.assertEqual(self.client.post(reverse("transport:schedule_boarded", args=[trip.pk])).status_code, 403)
+
+    def test_change_payments_count_as_revenue(self):
+        from dashboard.views import change_payments
+        booking = self.booking_on(self.trip(3, "6000.00"))
+        booking.payment_status = Booking.PaymentStatus.PAID
+        booking.save()
+        self.client.post(reverse("bookings:change-trip", args=[booking.booking_ref]),
+                         {"schedule": self.trip(30, "6000.00").pk})
+        self.assertEqual([a for _, a in change_payments()], [Decimal("1800.00")])
+        admin = User.objects.create_user(email="ops-rev@example.com", password=PASSWORD, full_name="Ops",
+                                         role=User.Role.ADMIN)
+        self.client.force_login(admin)
+        self.assertEqual(self.client.get(reverse("dashboard:reports")).context["total_revenue"], Decimal("7800.00"))
+
+
+class CompanyNoticeTests(TestCase):
+    """HIGH 5 moving or cancelling a trip: passengers are emailed and see a notice."""
+
+    def setUp(self):
+        route = Route.objects.create(origin="Lagos", destination="Benin", distance_km=320,
+                                     duration_estimate=timedelta(hours=5))
+        bus = Bus.objects.create(name_or_plate="NTC-001", bus_type=Bus.BusType.STANDARD, total_seats=40)
+        self.schedule = Schedule.objects.create(route=route, bus=bus, fare="8000.00",
+                                                departure_date=timezone.localdate() + timedelta(days=3),
+                                                departure_time=time(7, 0))
+        self.admin = User.objects.create_user(email="ops-ntc@example.com", password=PASSWORD,
+                                              full_name="Ops", role=User.Role.ADMIN)
+        self.rider = User.objects.create_user(email="rider-ntc@example.com", password=PASSWORD,
+                                              full_name="Rider Notice", email_verified=True)
+        self.booking = Booking.objects.create(passenger=self.rider, schedule=self.schedule, seats_booked=1,
+                                              total_amount="8000.00", payment_status=Booking.PaymentStatus.PAID)
+        self.booking.passengers.create(full_name="Rider Notice", phone="+2348031111111", seat_number="2A")
+
+    def edit(self, **changes):
+        data = {"route": self.schedule.route_id, "bus": self.schedule.bus_id, "fare": "8000.00",
+                "departure_date": self.schedule.departure_date.isoformat(), "departure_time": "07:00",
+                "status": "SCHEDULED", **changes}
+        self.client.force_login(self.admin)
+        return self.client.post(reverse("transport:schedule_edit", args=[self.schedule.pk]), data, follow=True)
+
+    def test_moving_a_trip_emails_and_shows_a_notice(self):
+        from django.core import mail
+        response = self.edit(departure_time="09:30")
+        self.assertContains(response, "1 booking told about the new time")
+        self.assertEqual([m.to[0] for m in mail.outbox], ["rider-ntc@example.com"])
+        self.assertIn("now leaves", mail.outbox[0].body)
+        self.assertIn("7:00 AM", mail.outbox[0].body)
+        self.booking.refresh_from_db()
+        self.assertEqual(self.booking.notice, Booking.Notice.TRIP_MOVED)
+        self.client.force_login(self.rider)
+        page = self.client.get(reverse("bookings:dashboard"))
+        self.assertContains(page, "HIGH 5 moved your trip")
+        self.assertContains(page, "9:30 AM")
+        self.client.post(reverse("bookings:notice-dismiss", args=[self.booking.booking_ref]))
+        self.assertNotContains(self.client.get(reverse("bookings:dashboard")), "HIGH 5 moved your trip")
+
+    def test_fare_only_edit_sends_nothing(self):
+        from django.core import mail
+        self.edit(fare="9000.00")
+        self.assertEqual(mail.outbox, [])
+
+    def test_cancelling_shows_a_refund_notice(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse("transport:schedule_cancel", args=[self.schedule.pk]))
+        self.client.force_login(self.rider)
+        page = self.client.get(reverse("bookings:dashboard"))
+        self.assertContains(page, "HIGH 5 cancelled your trip")
+        self.assertContains(page, "refunded in full")
+
+
+class BarcodeTests(TestCase):
+    def test_code128_checksum_and_shape(self):
+        from .barcode import code128_runs, code128_values
+        # By hand: (104 + 48*1 + 42*2 + 42*3 + 17*4 + 18*5 + 19*6 + 35*7) % 103 = 879 % 103 = 55
+        self.assertEqual(code128_values("PJJ123C")[-2], 55)
+        runs = code128_runs("H5-ABC123")
+        self.assertTrue(runs[0][0] and runs[-1][0])  # starts and ends with a bar
+        # every symbol is 11 modules wide, the stop 13
+        self.assertEqual(sum(w for _, w in runs), 11 * (len("H5-ABC123") + 2) + 13)

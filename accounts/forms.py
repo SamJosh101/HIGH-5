@@ -10,6 +10,30 @@ from django.core.exceptions import ValidationError
 
 from .email_verification import CODE_LENGTH
 from .models import User
+from .phones import COUNTRY_CODE, normalize_phone, phone_is_blank
+
+
+class NigerianPhoneMixin:
+    """The account phone: optional, starts as "+234 ", stored as +234XXXXXXXXXX."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        field = self.fields["phone"]
+        # Spaces are allowed while typing ("+234 803 123 4567" is 17 characters);
+        # clean_phone() turns it into the 14-character form that is saved.
+        field.max_length = None
+        field.validators = []
+        field.widget.attrs.pop("maxlength", None)
+        field.label = "Phone number"
+        field.help_text = "Nigerian mobile, e.g. +234 803 123 4567."
+        field.widget.attrs.update({"type": "tel", "inputmode": "tel", "autocomplete": "tel",
+                                   "placeholder": "+234 803 123 4567", "data-phone": ""})
+        if not self.is_bound and not (self.initial.get("phone") or getattr(self.instance, "phone", "")):
+            self.initial["phone"] = COUNTRY_CODE + " "
+
+    def clean_phone(self):
+        raw = self.cleaned_data.get("phone", "")
+        return "" if phone_is_blank(raw) else normalize_phone(raw)
 
 
 class BootstrapFormMixin:
@@ -49,7 +73,7 @@ class BootstrapFormMixin:
                 widget.attrs["class"] = f"{widget.attrs.get('class', '')} is-invalid".strip()
 
 
-class PassengerRegistrationForm(BootstrapFormMixin, UserCreationForm):
+class PassengerRegistrationForm(NigerianPhoneMixin, BootstrapFormMixin, UserCreationForm):
     """Public sign-up form. It can ONLY create PASSENGER accounts: the role
     field is not exposed, so nobody can register themselves as ADMIN."""
 
@@ -110,7 +134,7 @@ class VerifyEmailCodeForm(BootstrapFormMixin, forms.Form):
         return code
 
 
-class ProfileForm(BootstrapFormMixin, forms.ModelForm):
+class ProfileForm(NigerianPhoneMixin, BootstrapFormMixin, forms.ModelForm):
     class Meta:
         model = User
         fields = ("full_name", "phone")

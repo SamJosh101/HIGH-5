@@ -98,7 +98,7 @@
                     <div class="h5-trip-times">
 
                         <div>
-                            <b>{{ available_trip.departure|time:"H:i" }}</b>
+                            <b>{{ available_trip.departure|time:"g:i A" }}</b>
                             <strong>{{ available_trip.origin }}</strong>
                             <small>Departure</small>
                         </div>
@@ -108,7 +108,7 @@
                         </div>
 
                         <div>
-                            <b>{{ available_trip.arrival|time:"H:i" }}</b>
+                            <b>{{ available_trip.arrival|time:"g:i A" }}</b>
                             <strong>{{ available_trip.destination }}</strong>
                             <small>Estimated arrival</small>
                         </div>

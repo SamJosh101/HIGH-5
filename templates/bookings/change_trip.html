@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% load static %}
+{% comment %}
+  Move a booking to another trip (bookings.views.change_trip): in the last
+  hours before departure, or after missing the bus. Any route.
+  Step 1: pick a trip (filters + list with the price to pay).
+  Step 2 (?schedule=ID): pick one seat per traveller, see the total, pay.
+  Design: docs/design/changes-concept.png (panel 4).
+{% endcomment %}
+{% block title %}Move booking {{ booking.booking_ref }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/booking.css' %}?v={{ ASSET_VERSION }}">
+<link rel="stylesheet" href="{% static 'css/tickets.css' %}?v={{ ASSET_VERSION }}">
+{% endblock %}
+
+{% block content %}
+<div class="h5-ticket-page">
+  <div class="h5-page-head">
+    <div>
+      <a class="h5-back" href="{% url 'bookings:ticket-detail' booking.booking_ref %}">← Your ticket</a>
+      <h1>Move to another trip</h1>
+    </div>
+  </div>
+
+  <div class="h5-chg-now">
+    <div>
+      <b>{{ booking.booking_ref }} · {{ route.origin }} → {{ route.destination }} · {{ booking.seats_booked }} traveller{{ booking.seats_booked|pluralize }}</b>
+      <span>Now: {{ departure|date:"D j M" }}, {{ departure|time:"g:i A" }} · paid {{ currency }}{{ amount_paid|floatformat:"-2g" }}</span>
+    </div>
+    <p>{% if window == "missed" %}Missed your bus: choose any later trip until {{ missed_until|date:"D j M, g:i A" }}.{% else %}Inside the last {{ cutoff_hours }} hours: choose any other trip.{% endif %}
+      Change fee {{ change_fee_percent }}% ({{ currency }}{{ change_fee|floatformat:"-2g" }}), plus the difference if the new trip costs more. A cheaper trip gives nothing back.</p>
+  </div>
+
+  {% if chosen %}
+  {# ---------- step 2: seats and payment ---------- #}
+  <form class="h5-chg-pay" method="post" action="{% url 'bookings:change-trip' booking.booking_ref %}?{{ request.GET.urlencode }}" data-seat-limit="{{ booking.seats_booked }}">
+    {% csrf_token %}
+    <input type="hidden" name="schedule" value="{{ chosen.pk }}">
+    <section class="h5-tcard">
+      <h2>{{ chosen.route.origin }} → {{ chosen.route.destination }}, {{ chosen_departure|date:"D j M" }} · {{ chosen_departure|time:"g:i A" }}</h2>
+      <p>{{ chosen.bus.get_bus_type_display }} · {{ chosen.bus.name_or_plate }} · {{ free_seats }} seats free. Pick {{ booking.seats_booked }} seat{{ booking.seats_booked|pluralize }}, or leave them empty and we'll give you the first free ones.</p>
+      <fieldset class="h5-chg-seats">
+        <legend class="visually-hidden">Seats</legend>
+        {% for code, taken in seats %}
+          <label class="h5-chg-seat{% if taken %} is-taken{% endif %}">
+            <input type="checkbox" name="seat" value="{{ code }}"{% if taken %} disabled{% endif %}>
+            <span>{{ code }}</span>
+          </label>
+        {% endfor %}
+      </fieldset>
+      <p class="h5-chg-count" data-seat-count aria-live="polite"></p>
+    </section>
+    <section class="h5-tcard h5-chg-sum">
+      <dl>
+        <div><dt>Change fee ({{ change_fee_percent }}% of {{ currency }}{{ quote.seats_paid|floatformat:"-2g" }})</dt><dd>{{ currency }}{{ quote.fee|floatformat:"-2g" }}</dd></div>
+        <div><dt>Fare difference{% if quote.difference %} ({{ currency }}{{ chosen.fare|floatformat:"-2g" }} × {{ booking.seats_booked }} − {{ currency }}{{ quote.seats_paid|floatformat:"-2g" }}){% endif %}</dt><dd>{{ currency }}{{ quote.difference|floatformat:"-2g" }}</dd></div>
+        <div class="is-total"><dt>To pay now</dt><dd>{{ currency }}{{ quote.total|floatformat:"-2g" }}</dd></div>
+      </dl>
+      <button type="submit" class="h5-tbtn primary">Pay {{ currency }}{{ quote.total|floatformat:"-2g" }} and move my booking</button>
+      <a class="h5-chg-back" href="?origin={{ origin|urlencode }}&amp;destination={{ destination|urlencode }}">Choose a different trip</a>
+      <p class="h5-chg-small">Paid at once. Your booking keeps its reference, your old seats are freed and a new ticket is emailed.</p>
+    </section>
+  </form>
+
+  {% else %}
+  {# ---------- step 1: choose a trip ---------- #}
+  <form class="h5-at-filters" method="get" data-autosubmit>
+    <label class="h5-at-select"><span>From</span>
+      <select name="origin"><option value="">Any city</option>
+        {% for city in origins %}<option value="{{ city }}"{% if city|lower == origin|lower %} selected{% endif %}>{{ city }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="h5-at-select"><span>To</span>
+      <select name="destination"><option value="">Any city</option>
+        {% for city in destinations %}<option value="{{ city }}"{% if city|lower == destination|lower %} selected{% endif %}>{{ city }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit" class="h5-at-show">Show</button>
+    <p class="h5-at-count">{{ trips|length }} trip{{ trips|length|pluralize }} with {{ booking.seats_booked }} free seat{{ booking.seats_booked|pluralize }}</p>
+  </form>
+
+  {% regroup trips by date as days %}
+  {% for day in days %}
+    <section class="h5-at-day">
+      <h2>{% if day.grouper == today %}Today · {% elif day.grouper == tomorrow %}Tomorrow · {% endif %}{{ day.grouper|date:"D j M" }}</h2>
+      {% for t in day.list %}
+        <div class="h5-at-row h5-chg-row{% if t.full %} is-full{% endif %}">
+          <div class="h5-at-when"><b>{{ t.departure|time:"g:i A" }}</b><small>arr. {{ t.arrival|time:"g:i A" }}{% if t.arrives_next_day %} +1 day{% endif %}</small></div>
+          <div class="h5-at-route"><b>{{ t.origin }} → {{ t.destination }}</b><small>{{ t.bus_type }} · {{ t.seats_left }} seats left · {{ t.currency }}{{ t.fare|floatformat:"-2g" }} per seat</small></div>
+          <div class="h5-at-fact h5-at-fare"><span>You pay</span><b>{{ t.currency }}{{ t.quote.total|floatformat:"-2g" }}</b></div>
+          {% if t.full %}<span class="h5-at-book is-off">Not enough seats</span>
+          {% else %}<a class="h5-at-book" href="?origin={{ origin|urlencode }}&amp;destination={{ destination|urlencode }}&amp;schedule={{ t.schedule_id }}">Choose →</a>{% endif %}
+        </div>
+      {% endfor %}
+    </section>
+  {% empty %}
+    <div class="h5-panel mt-4"><div class="h5-empty"><h3>No trips to show</h3><p>Try “Any city” to see every trip in the next days.</p></div></div>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // Filters apply when changed; seats: at most one per traveller.
+  document.querySelectorAll("form[data-autosubmit] select").forEach((s) => s.addEventListener("change", () => s.form.submit()));
+  document.querySelectorAll("[data-seat-limit]").forEach((form) => {
+    const limit = Number(form.dataset.seatLimit);
+    const boxes = [...form.querySelectorAll("input[name=seat]:not(:disabled)")];
+    const out = form.querySelector("[data-seat-count]");
+    const update = () => {
+      const n = boxes.filter((b) => b.checked).length;
+      boxes.forEach((b) => { b.disabled = !b.checked && n >= limit; });
+      out.textContent = n ? `${n} of ${limit} picked` : "";
+    };
+    boxes.forEach((b) => b.addEventListener("change", update));
+  });
+</script>
+{% endblock %}

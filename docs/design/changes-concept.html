@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HIGH 5 – barcode, late change, missed bus, notices, city lists (concept)</title>
+<!-- Mockup only. Example data. Bus leaves Sat 29 Nov 6:00 AM, fare ₦25,000 × 2 seats = ₦50,000 (paid when booked). -->
+<link rel="stylesheet" href="mockup-base.css">
+<style>
+  .label { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--amber); margin: 34px 0 14px; }
+  .label:first-child { margin-top: 10px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  .stub-code { margin-top: 18px; }
+  .bars { display: flex; height: 54px; align-items: stretch; }
+  .bars i { display: block; background: #121620; } .bars b { display: block; }
+  .stub-code small { display: block; text-align: center; font-family: Consolas, monospace; font-size: 12px; letter-spacing: .3em; color: #4a5263; margin-top: 4px; }
+  .opt { border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; margin-top: 12px; display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; }
+  .opt h4 { font-size: 15px; } .opt p { font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+  .opt.lose { border-color: rgba(255,107,107,.3); } .opt.move { border-color: rgba(59,119,255,.4); background: rgba(59,119,255,.06); }
+  .card p.lead { color: var(--muted); font-size: 14px; margin-top: 6px; line-height: 1.5; }
+  .clock { display: inline-block; font-size: 12.5px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: rgba(245,165,36,.12); color: var(--amber); margin-top: 10px; }
+  .row { display: grid; grid-template-columns: 110px 1fr 170px 130px; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .row b { font-size: 18px; font-weight: 500; } .row small { display: block; color: var(--muted); font-size: 12.5px; }
+  .row .pay b { font-size: 16px; font-weight: 700; } .row.on { background: rgba(59,119,255,.07); border-radius: 12px; padding-inline: 10px; }
+  .sum { display: grid; grid-template-columns: 1fr auto; gap: 8px; font-size: 14px; margin-top: 14px; } .sum .t { font-size: 18px; font-weight: 700; }
+  .seatpick { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .seatpick span { width: 40px; height: 34px; border-radius: 9px; border: 1px solid var(--line); display: grid; place-items: center; font-size: 12.5px; color: var(--muted); }
+  .seatpick .mine { background: var(--blue2); color: #fff; border-color: var(--blue2); } .seatpick .x { opacity: .3; }
+  .notice { display: grid; grid-template-columns: 34px 1fr auto; gap: 14px; align-items: start; padding: 16px 18px; border-radius: 16px; margin-bottom: 12px; }
+  .notice .ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; }
+  .notice h4 { font-size: 15px; } .notice p { font-size: 13.5px; color: #c9ced8; margin-top: 3px; line-height: 1.45; }
+  .notice.red { background: rgba(255,107,107,.08); border: 1px solid rgba(255,107,107,.3); } .notice.red .ic { background: rgba(255,107,107,.18); color: var(--red); }
+  .notice.blue { background: rgba(59,119,255,.08); border: 1px solid rgba(59,119,255,.35); } .notice.blue .ic { background: rgba(59,119,255,.2); color: #9fb8ff; }
+  .x-btn { font-size: 13px; color: var(--muted); }
+  .search { display: grid; grid-template-columns: 1fr 40px 1fr 1fr 150px 140px; align-items: center; border: 1px solid var(--line); border-radius: 20px; background: var(--card); padding: 10px 10px 10px 22px; position: relative; }
+  .search .f span { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); } .search .f b { font-size: 16px; font-weight: 500; }
+  .dd { position: absolute; top: 74px; left: 600px; width: 260px; background: #121722; border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 6px; box-shadow: 0 20px 50px rgba(0,0,0,.6); }
+  .dd div { padding: 9px 12px; border-radius: 9px; font-size: 14.5px; } .dd .hi { background: #1f2635; } .dd small { color: var(--muted); font-size: 12px; float: right; }
+  .note { position: static; display: inline-block; margin-top: 10px; }
+</style>
+</head>
+<body>
+<nav>
+  <div class="logo"><div class="mark">H5</div>HIGH 5</div>
+  <div class="pill"><span>Book a Trip</span><span class="on">My Bookings</span><span>History</span></div>
+  <div class="user"><div class="av">A</div>Ada</div>
+</nav>
+<div class="wrap">
+
+  <!-- 1. barcode -->
+  <div class="label">1 · Ticket with a barcode (ticket page, print and email)</div>
+  <div class="ticket" style="max-width: 1100px">
+    <div class="t-main">
+      <div class="t-top"><div class="t-brand"><div class="mark">H5</div>HIGH 5</div><span class="t-kind">Bus ticket</span></div>
+      <div class="t-route"><div><b>6:00 AM</b><strong>Lagos</strong><small>Sat 29 Nov</small></div><div class="t-line"></div><div style="text-align:right"><b>4:00 PM</b><strong>Abuja</strong><small>estimated</small></div></div>
+      <div class="t-pax"><div><span><b>Ada Okafor</b> <small>· +234 803 123 4567</small></span><span></span><span class="t-seat">3A</span></div>
+      <div><span><b>Tunde Bello</b> <small>· +234 809 876 5432</small></span><span></span><span class="t-seat">3B</span></div></div>
+    </div>
+    <div class="t-stub">
+      <span>Reference</span><div class="t-ref">H5-7Q2KX9LMA</div>
+      <dl><div><span>Total</span><dd class="t-total">₦50,000</dd></div><div><span>Payment</span><dd><span class="t-pchip paid">Paid</span></dd></div></dl>
+      <div class="stub-code">
+        <div class="bars" id="bars"></div>
+        <small>H5-7Q2KX9LMA</small>
+      </div>
+    </div>
+  </div>
+  <span class="note">A standard barcode (Code 128) of the booking reference, so staff can scan it at boarding. Drawn by the site itself, no new package. The email gets the same barcode.</span>
+
+  <!-- 2. late change and missed bus -->
+  <div class="grid2">
+    <div>
+      <div class="label">2 · Inside the last 5 hours (Sat 1:00 AM – 6:00 AM)</div>
+      <div class="card">
+        <h2>Can't make this trip?</h2>
+        <p class="lead">Free cancellation ended at 1:00 AM (5 h before departure). You can still:</p>
+        <div class="opt move"><div><h4>Move to another Lagos → Abuja trip</h4><p>Change fee: 30% of what you paid = <b>₦15,000</b>, plus the difference if the new trip costs more.</p></div><span class="btn primary">Choose a trip →</span></div>
+        <div class="opt lose"><div><h4>Cancel without a refund</h4><p>Your seats are released. The ₦50,000 you paid is not refunded.</p></div><span class="btn danger">Forfeit…</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="label">3 · Missed the bus (up to 24 h after 6:00 AM)</div>
+      <div class="card">
+        <h2>Missed your bus?</h2>
+        <p class="lead">You can move to a later Lagos → Abuja trip with a 30% change fee (₦15,000, plus any fare difference).</p>
+        <span class="clock">Until Sun 30 Nov, 6:00 AM – after that the ticket is forfeited</span>
+        <div class="opt move"><div><h4>Move to a later trip</h4><p>Same route, any trip in the next 14 days with enough seats.</p></div><span class="btn primary">Choose a trip →</span></div>
+      </div>
+      <span class="note">Not offered if staff ticked anyone on the booking as “Boarded” on the passenger list (that tick is now saved).</span>
+    </div>
+  </div>
+
+  <!-- 4. change trip page -->
+  <div class="label">4 · Choose the new trip (same route), pick seats, pay the fee</div>
+  <div class="card">
+    <div class="head"><h2>Move H5-7Q2KX9LMA · Lagos → Abuja · 2 travellers</h2><span class="sub">Now: Sat 29 Nov, 6:00 AM · paid ₦50,000</span></div>
+    <div class="row"><div><b>Sat 29 Nov</b><small>2:00 PM</small></div><div>Luxury · 12 seats left<small>₦25,000 per seat (same)</small></div><div class="pay"><small>You pay</small><b>₦15,000</b></div><span class="btn ghost">Choose</span></div>
+    <div class="row on"><div><b>Sun 30 Nov</b><small>6:00 AM</small></div><div>Luxury · 16 seats left<small>₦28,000 per seat (+₦3,000 × 2)</small></div><div class="pay"><small>You pay</small><b>₦21,000</b></div><span class="btn primary">Chosen ✓</span></div>
+    <div class="row"><div><b>Tue 2 Dec</b><small>6:00 AM</small></div><div>Standard · 30 seats left<small>₦22,000 per seat (cheaper – no refund of the difference)</small></div><div class="pay"><small>You pay</small><b>₦15,000</b></div><span class="btn ghost">Choose</span></div>
+    <div class="grid2" style="margin-top:18px">
+      <div><h3>Pick 2 seats on Sun 30 Nov</h3><div class="seatpick"><span>1A</span><span class="x">1B</span><span>1C</span><span class="mine">2A</span><span class="mine">2B</span><span>2C</span><span class="x">3A</span><span>3B</span><span>3C</span><span>4A</span></div></div>
+      <div><div class="sum"><span>Change fee (30% of ₦50,000)</span><b>₦15,000</b><span>Fare difference (₦3,000 × 2)</span><b>₦6,000</b><span class="t">To pay now</span><span class="t">₦21,000</span></div>
+      <span class="btn primary" style="margin-top:14px;width:100%">Pay ₦21,000 and move my booking</span></div>
+    </div>
+  </div>
+  <span class="note">Paid at once, like a new booking. Same reference, new ticket emailed. The old seats are freed.</span>
+
+  <!-- 5. notices -->
+  <div class="label">5 · My Bookings: notices when HIGH 5 cancels or moves a trip (also emailed)</div>
+  <div class="notice red"><div class="ic">!</div><div><h4>HIGH 5 cancelled your Lagos → Benin City trip (Fri 27 Nov, 6:30 AM)</h4><p>Booking H5-ABC123XYZ is cancelled and the ₦28,000 you paid is refunded. We've emailed you the details.</p></div><span class="x-btn">Dismiss ✕</span></div>
+  <div class="notice blue"><div class="ic">↻</div><div><h4>HIGH 5 moved your Lagos → Ibadan trip</h4><p>New time: <b>Sat 29 Nov, 9:30 AM</b> (was 7:00 AM). Your seats are kept. If the new time doesn't suit you, you can cancel for a full refund, even inside the last 5 hours.</p></div><span class="x-btn">Dismiss ✕</span></div>
+
+  <!-- 6. city lists -->
+  <div class="label">6 · Search: pick cities from a list</div>
+  <div class="search">
+    <div class="f"><span>From</span><b>Lagos ▾</b></div><div class="muted" style="text-align:center">⇄</div>
+    <div class="f"><span>To</span><b style="color:var(--muted)">Choose a city ▾</b></div>
+    <div class="f"><span>Date</span><b>Sat 29 Nov 2026</b></div><div class="f"><span>Passengers</span><b>2</b></div>
+    <span class="btn primary">Search →</span>
+    <div class="dd"><div class="hi">Abuja <small>3 trips this week</small></div><div>Benin City <small>2</small></div><div>Ibadan <small>14</small></div><div>Kaduna <small>1</small></div></div>
+  </div>
+  <span class="note">“From” lists every city with trips. “To” lists only the places you can reach from the chosen city. You can still type to jump to a city.</span>
+</div>
+<script>
+  // fake Code 128-like bars for the picture only
+  const w = "211214121412311312131213231212231213122132122231123221112132213212221311311412112421412111";
+  const el = document.getElementById("bars");
+  [...w].forEach((n, i) => { const s = document.createElement(i % 2 ? "b" : "i"); s.style.width = (n * 2.3) + "px"; el.appendChild(s); });
+</script>
+</body>
+</html>

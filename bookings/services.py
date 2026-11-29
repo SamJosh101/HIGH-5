@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.db import transaction
@@ -90,12 +91,14 @@ def create_booking(passenger, schedule, passengers):
     # Calculate the total fare on the server.
     total_amount = schedule.fare * seats_requested
 
-    # Create the booking.
+    # Create the booking. Payment is taken when booking, so it is Paid straight
+    # away and no admin has to confirm it (Booking.save() records paid_at).
     booking = Booking.objects.create(
         passenger=passenger,
         schedule=schedule,
         seats_booked=seats_requested,
-        total_amount=total_amount
+        total_amount=total_amount,
+        payment_status=Booking.PaymentStatus.PAID,
     )
 
     # Save each passenger's details.
@@ -188,7 +191,12 @@ def cancel_booking(passenger, booking_id):
         hours=cutoff_hours
     )
 
-    if timezone.now() >= cutoff_time:
+    # If HIGH 5 moved the trip, the passenger may cancel with a full refund
+    # right up to departure: the new time was not their choice.
+    moved_by_company = booking.notice == Booking.Notice.TRIP_MOVED
+    if moved_by_company and timezone.now() >= schedule.departure_datetime:
+        raise BookingError("This trip has already left.")
+    if not moved_by_company and timezone.now() >= cutoff_time:
         raise BookingError(
             f"Bookings must be cancelled at least {cutoff_hours} "
             "hours before departure."
@@ -223,10 +231,150 @@ def cancel_trip_bookings(schedule):
         .values_list("pk", flat=True)
     )
     live = Booking.objects.filter(pk__in=ids)
+    # flag it on each passenger's My Bookings until they dismiss it
+    live.update(notice=Booking.Notice.TRIP_CANCELLED, notice_text="", notice_at=now, notice_dismissed=False)
     refunded = live.filter(payment_status=Booking.PaymentStatus.PAID).update(
         status=Booking.Status.CANCELLED, cancelled_at=now, payment_status=Booking.PaymentStatus.REFUNDED)
     unpaid = live.filter(status=Booking.Status.CONFIRMED).update(status=Booking.Status.CANCELLED, cancelled_at=now)
     return refunded + unpaid, refunded, ids
+
+
+def mark_trip_moved(schedule, old_departure):
+    """The company moved this trip to another date or time: flag every live
+    booking on it (My Bookings notice; these passengers may now cancel with a
+    full refund until departure). Returns the booking ids, for the emails."""
+    was = timezone.localtime(old_departure)
+    text = f"{was:%a} {was.day} {was:%b}, {was.strftime('%I:%M %p').lstrip('0')}"  # e.g. "Sat 29 Nov, 7:00 AM"
+    live = Booking.objects.filter(schedule=schedule, status=Booking.Status.CONFIRMED)
+    ids = list(live.values_list("pk", flat=True))
+    live.update(notice=Booking.Notice.TRIP_MOVED, notice_text=text, notice_at=timezone.now(), notice_dismissed=False)
+    return ids
+
+
+# ---------------------------------------------------------------------------
+# Can't make it / missed the bus (decided with Sam, Nov 2026)
+#   * up to the cutoff (5 h)      -> cancel, full refund (cancel_booking above)
+#   * last 5 h before departure   -> forfeit (no refund) or move to any trip
+#   * missed the bus, 24 h after  -> move to any later trip, else forfeited
+# Moving costs 30% of what was paid for the seats, plus the difference if the
+# new trip costs more (a cheaper trip gives nothing back). Paid at once.
+# ---------------------------------------------------------------------------
+CHANGE_FEE_RATE = Decimal("0.30")
+MISSED_BUS_HOURS = 24
+
+
+def boarding_recorded(schedule):
+    """Did staff tick anyone as boarded on this trip's passenger list? Only then
+    does "nobody on this booking boarded" mean the passenger missed the bus
+    (otherwise everyone who travelled could claim it)."""
+    return PassengerDetail.objects.filter(booking__schedule=schedule, boarded=True).exists()
+
+
+def booking_window(booking, now=None):
+    """What the passenger can do with this booking right now:
+    "free" (cancel with refund), "late" (forfeit or move), "missed" (move)
+    or None. Also returns the times that bound the windows."""
+    now = now or timezone.now()
+    departure = booking.schedule.departure_datetime
+    cutoff = departure - timedelta(hours=settings.BOOKING_CANCELLATION_CUTOFF_HOURS)
+    missed_until = departure + timedelta(hours=MISSED_BUS_HOURS)
+    times = {"cutoff": cutoff, "departure": departure, "missed_until": missed_until}
+    if booking.status == Booking.Status.CONFIRMED and now < cutoff:
+        return "free", times
+    if booking.status == Booking.Status.CONFIRMED and now < departure:
+        return "late", times
+    if (booking.status in (Booking.Status.CONFIRMED, Booking.Status.COMPLETED)
+            and departure <= now < missed_until
+            and not any(p.boarded for p in booking.passengers.all())
+            and boarding_recorded(booking.schedule)):
+        return "missed", times
+    return None, times
+
+
+def paid_for_seats(booking):
+    """What was paid for the seats themselves: the booking fare plus any fare
+    differences paid when moving (change fees are not included)."""
+    return booking.total_amount + sum((c.fare_difference for c in booking.changes.all()), Decimal("0"))
+
+
+def quote_change(booking, new_schedule):
+    """Change fee, fare difference and total to pay for moving to new_schedule."""
+    seats_paid = paid_for_seats(booking)
+    fee = (seats_paid * CHANGE_FEE_RATE).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    new_fares = new_schedule.fare * booking.seats_booked
+    difference = max(Decimal("0"), new_fares - seats_paid)
+    return {"fee": fee, "difference": difference, "total": fee + difference,
+            "seats_paid": seats_paid, "new_fares": new_fares}
+
+
+@transaction.atomic
+def forfeit_booking(passenger, booking_ref):
+    """Give up the booking in the last hours before departure: the seats are
+    freed for others and the money is kept (no refund)."""
+    booking = Booking.objects.select_for_update().filter(booking_ref=booking_ref, passenger=passenger).first()
+    if booking is None:
+        raise BookingError("Booking not found.")
+    window, _ = booking_window(booking)
+    if window == "free":
+        raise BookingError("You can still cancel this booking with a full refund.")
+    if window != "late":
+        raise BookingError("This booking can no longer be given up.")
+    booking.status = Booking.Status.FORFEITED
+    booking.cancelled_at = timezone.now()
+    booking.save(update_fields=["status", "cancelled_at"])
+    return booking
+
+
+@transaction.atomic
+def change_booking(passenger, booking_ref, new_schedule_id, seats=()):
+    """Move a booking to another trip (any route) in the "late" or "missed"
+    window. `seats` are seat codes for the new trip, one per traveller in the
+    order of the travellers; empty = the first free seats are given out.
+    Returns (booking, BookingChange)."""
+    from .models import BookingChange
+    from transport.models import Schedule
+
+    booking = Booking.objects.select_for_update().filter(booking_ref=booking_ref, passenger=passenger).first()
+    if booking is None:
+        raise BookingError("Booking not found.")
+    window, _ = booking_window(booking)
+    if window not in ("late", "missed"):
+        raise BookingError("This booking cannot be moved to another trip now.")
+
+    try:
+        new_schedule = Schedule.objects.select_for_update().select_related("route", "bus").get(pk=new_schedule_id)
+    except (Schedule.DoesNotExist, ValueError, TypeError):
+        raise BookingError("That trip does not exist.")
+    if new_schedule.pk == booking.schedule_id:
+        raise BookingError("Choose a different trip from the one you have.")
+    if new_schedule.status != Schedule.Status.SCHEDULED or not (new_schedule.route.is_active and new_schedule.bus.is_active):
+        raise BookingError("That trip is not available.")
+    if new_schedule.departure_datetime <= timezone.now():
+        raise BookingError("That trip has already left. Choose a later one.")
+    if get_available_seats(new_schedule) < booking.seats_booked:
+        raise BookingError(f"That trip does not have {booking.seats_booked} free seats.")
+
+    travellers = list(booking.passengers.order_by("pk"))
+    codes = [str(s or "").strip().upper() for s in seats]
+    if any(codes) and len(codes) != len(travellers):
+        raise BookingError(f"Pick {len(travellers)} seats, one for each traveller.")
+    chosen = _choose_seats(new_schedule, [{"seat": c} for c in codes] if any(codes) else [{} for _ in travellers])
+
+    quote = quote_change(booking, new_schedule)
+    change = BookingChange.objects.create(
+        booking=booking, from_schedule_id=booking.schedule_id, to_schedule=new_schedule,
+        reason=BookingChange.Reason.LATE if window == "late" else BookingChange.Reason.MISSED,
+        change_fee=quote["fee"], fare_difference=quote["difference"], amount_paid=quote["total"],
+    )
+    for traveller, code in zip(travellers, chosen):
+        traveller.seat_number = code
+        traveller.boarded = False
+        traveller.save(update_fields=["seat_number", "boarded"])
+    booking.schedule = new_schedule
+    booking.status = Booking.Status.CONFIRMED  # a missed trip may already be marked Completed
+    booking.notice, booking.notice_text, booking.notice_dismissed = "", "", False
+    booking.save(update_fields=["schedule", "status", "notice", "notice_text", "notice_dismissed"])
+    return booking, change
 
 
 def get_passenger_bookings(passenger):
@@ -241,7 +389,8 @@ def get_passenger_bookings(passenger):
         "schedule__route",
         "schedule__bus"
     ).prefetch_related(
-        "passengers"
+        "passengers",
+        "changes",
     ).order_by(
         "-booked_at"
     )
@@ -260,7 +409,8 @@ def get_booking_details(passenger, booking_ref):
             "schedule__bus",
             "passenger"
         ).prefetch_related(
-            "passengers"
+            "passengers",
+            "changes",
         ).get(
             booking_ref=booking_ref,
             passenger=passenger

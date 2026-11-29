@@ -393,3 +393,36 @@ class RolePermissionTests(TestCase):
         for name in ["home", "accounts:login", "accounts:register"]:
             with self.subTest(url=name):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+
+
+class NigerianPhoneTests(TestCase):
+    """Phone numbers are real Nigerian mobiles, saved as +234XXXXXXXXXX."""
+
+    def test_common_ways_of_typing_a_number_are_accepted(self):
+        from accounts.phones import normalize_phone
+        for typed in ("0803 123 4567", "08031234567", "803-123-4567", "+234 803 123 4567",
+                      "2348031234567", "(0803) 123 4567"):
+            with self.subTest(typed=typed):
+                self.assertEqual(normalize_phone(typed), "+2348031234567")
+
+    def test_wrong_numbers_are_refused(self):
+        from django.core.exceptions import ValidationError
+        from accounts.phones import normalize_phone
+        for typed in ("12345", "0803123456", "080312345678", "0603 123 4567", "+44 7911 123456", "call me"):
+            with self.subTest(typed=typed), self.assertRaises(ValidationError):
+                normalize_phone(typed)
+
+    def test_profile_starts_with_234_and_saves_the_clean_number(self):
+        user = User.objects.create_user(email="phone@example.com", password="Strongpass123",
+                                        full_name="Phone Person", email_verified=True)
+        self.client.force_login(user)
+        page = self.client.get(reverse("accounts:profile"))
+        self.assertContains(page, 'value="+234 "')
+        self.client.post(reverse("accounts:profile"), {"full_name": "Phone Person", "phone": "0812 345 6789"})
+        user.refresh_from_db()
+        self.assertEqual(user.phone, "+2348123456789")
+        response = self.client.post(reverse("accounts:profile"), {"full_name": "Phone Person", "phone": "0812"})
+        self.assertContains(response, "Enter a Nigerian mobile number")
+        self.client.post(reverse("accounts:profile"), {"full_name": "Phone Person", "phone": "+234 "})
+        user.refresh_from_db()
+        self.assertEqual(user.phone, "")  # the pre-filled +234 alone means "no phone"

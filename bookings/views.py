@@ -33,15 +33,24 @@ from .search_services import (
     all_upcoming_trips,
     alternative_trips,
     city_choices,
+    route_pairs,
     search_available_trips,
 )
 from .tickets import ticket_facts
 from .serializers import BookingCreateSerializer, BookingSerializer
+from django.conf import settings
+
 from .services import (
     BookingError,
+    CHANGE_FEE_RATE,
+    booking_window,
     cancel_booking,
+    change_booking,
+    forfeit_booking,
+    get_available_seats,
     get_booking_details,
     get_passenger_bookings,
+    quote_change,
 )
 from .trip_adapter import schedule_to_trip
 
@@ -100,6 +109,9 @@ def trip_search(request):
         "trips": [],
         "trip": None,
         "lookahead_days": LOOKAHEAD_DAYS,
+        # city dropdowns of the search bar (partials/search_bar.html)
+        "search_cities": city_choices(),
+        "route_pairs": route_pairs(),
     }
 
     if (
@@ -175,6 +187,11 @@ def passenger_dashboard(request):
 
     upcoming_bookings = []
     booking_history = []
+    # Shown above the tabs: trips HIGH 5 cancelled or moved (until dismissed,
+    # for 30 days) and buses the passenger missed (while they can still move).
+    notices = []
+    missed = []
+    notice_since = now - timedelta(days=30)
 
     for booking in bookings:
         departure = booking.schedule.departure_datetime
@@ -183,6 +200,11 @@ def passenger_dashboard(request):
             upcoming_bookings.append(booking)
         else:
             booking_history.append(booking)
+        if booking.notice and not booking.notice_dismissed and booking.notice_at and booking.notice_at >= notice_since:
+            notices.append(booking)
+        window, times = booking_window(booking, now)
+        if window == "missed":
+            missed.append({"booking": booking, "until": timezone.localtime(times["missed_until"])})
 
     # Soonest trip first; history stays newest booking first.
     upcoming_bookings.sort(key=lambda b: b.schedule.departure_datetime)
@@ -190,6 +212,9 @@ def passenger_dashboard(request):
     context = {
         "upcoming_bookings": upcoming_bookings,
         "booking_history": booking_history,
+        "notices": notices,
+        "missed": missed,
+        "change_fee_percent": int(CHANGE_FEE_RATE * 100),
         "today": timezone.localdate(),
     }
 
@@ -244,8 +269,8 @@ def ticket_email(request, booking_ref):
     except BookingError:
         raise Http404("Booking not found.")
 
-    if booking.status == Booking.Status.CANCELLED:
-        messages.error(request, "This booking is cancelled, so there is no ticket to send.")
+    if booking.status in (Booking.Status.CANCELLED, Booking.Status.FORFEITED):
+        messages.error(request, "This booking is no longer valid, so there is no ticket to send.")
     elif not cache.add(f"h5-ticket-email-{booking.pk}", True, TICKET_EMAIL_EVERY_SECONDS):
         messages.info(request, "The ticket was just sent. Please wait a minute before asking again.")
     elif send_ticket_email(booking, request.build_absolute_uri("/"), only_booker=True):
@@ -254,6 +279,98 @@ def ticket_email(request, booking_ref):
         cache.delete(f"h5-ticket-email-{booking.pk}")
         messages.error(request, "The ticket could not be emailed just now. Please try again later.")
     return redirect("bookings:ticket-detail", booking_ref=booking.booking_ref)
+
+
+@require_POST
+@passenger_required
+def booking_forfeit(request, booking_ref):
+    """Last hours before departure: give the booking up without a refund."""
+    try:
+        booking = forfeit_booking(request.user, booking_ref)
+    except BookingError as error:
+        messages.error(request, str(error))
+    else:
+        messages.success(request, f"Booking {booking.booking_ref} was given up. Its seats are free for others.")
+    return redirect("bookings:ticket-detail", booking_ref=booking_ref)
+
+
+@require_POST
+@passenger_required
+def notice_dismiss(request, booking_ref):
+    """Hide a "HIGH 5 cancelled / moved your trip" notice on My Bookings."""
+    Booking.objects.filter(passenger=request.user, booking_ref=booking_ref).update(notice_dismissed=True)
+    return redirect("bookings:dashboard")
+
+
+@passenger_required
+def change_trip(request, booking_ref):
+    """Move a booking to another trip (any route) in the last hours before
+    departure or after missing the bus. GET: choose a trip, then seats.
+    POST: pay the change fee (taken at once) and move the booking."""
+    from transport.models import Schedule
+
+    from .seats import seat_codes, sort_key, taken_seats
+
+    try:
+        booking = get_booking_details(passenger=request.user, booking_ref=booking_ref)
+    except BookingError:
+        raise Http404("Booking not found.")
+    window, times = booking_window(booking)
+    if window not in ("late", "missed"):
+        messages.info(request, "This booking can't be moved to another trip at the moment.")
+        return redirect("bookings:ticket-detail", booking_ref=booking_ref)
+
+    if request.method == "POST":
+        picked = sorted({code.strip().upper() for code in request.POST.getlist("seat") if code.strip()}, key=sort_key)
+        try:
+            booking, change = change_booking(request.user, booking_ref, request.POST.get("schedule"), picked)
+        except BookingError as error:
+            messages.error(request, str(error))
+            query = request.GET.urlencode()
+            return redirect(f"{reverse('bookings:change-trip', args=[booking_ref])}?{query}")
+        booking = get_booking_details(passenger=request.user, booking_ref=booking_ref)
+        emailed = send_ticket_email(booking, request.build_absolute_uri("/"))
+        new = booking.schedule
+        when = timezone.localtime(new.departure_datetime)
+        messages.success(request, (
+            f"Moved to {new.route.origin} → {new.route.destination}, {when:%a} {when.day} {when:%b}, "
+            f"{when.strftime('%I:%M %p').lstrip('0')}. Paid {settings.CURRENCY_SYMBOL}{change.amount_paid:,.0f}."
+            + (" Your new ticket has been emailed." if emailed else "")))
+        return redirect("bookings:ticket-detail", booking_ref=booking_ref)
+
+    origin = request.GET.get("origin", booking.schedule.route.origin)
+    destination = request.GET.get("destination", booking.schedule.route.destination)
+    trips = [t for t in all_upcoming_trips(origin, destination, booking.seats_booked)
+             if t["schedule_id"] != booking.schedule_id]
+    chosen = None
+    chosen_id = request.GET.get("schedule")
+    if chosen_id:
+        chosen = Schedule.objects.select_related("route", "bus").filter(pk=chosen_id).first()
+    for trip in trips:
+        schedule = Schedule(pk=trip["schedule_id"], fare=trip["fare"])
+        trip["quote"] = quote_change(booking, schedule)
+    origins, destinations = city_choices()
+    context = {
+        **ticket_facts(booking),
+        "trips": trips,
+        "origin": origin,
+        "destination": destination,
+        "origins": origins,
+        "destinations": destinations,
+        "times": times,
+        "today": timezone.localdate(),
+        "tomorrow": timezone.localdate() + timedelta(days=1),
+    }
+    if chosen and chosen.pk != booking.schedule_id:
+        taken = taken_seats(chosen)
+        context.update({
+            "chosen": chosen,
+            "chosen_departure": timezone.localtime(chosen.departure_datetime),
+            "quote": quote_change(booking, chosen),
+            "seats": [(code, code in taken) for code in seat_codes(chosen.bus)],
+            "free_seats": get_available_seats(chosen),
+        })
+    return render(request, "bookings/change_trip.html", context)
 
 
 class IsPassenger(BasePermission):

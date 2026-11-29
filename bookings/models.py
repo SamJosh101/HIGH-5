@@ -1,6 +1,7 @@
 
 import secrets
 import string
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.validators import MinValueValidator
@@ -23,6 +24,15 @@ class Booking(models.Model):
         CONFIRMED = "CONFIRMED", "Confirmed"
         CANCELLED = "CANCELLED", "Cancelled"
         COMPLETED = "COMPLETED", "Completed"
+        # Given up in the last hours before departure: seats freed, money kept
+        # (still counts as revenue). See bookings.services.forfeit_booking.
+        FORFEITED = "FORFEITED", "Forfeited"
+
+    class Notice(models.TextChoices):
+        """A message for the passenger on My Bookings after HIGH 5 changed their trip."""
+        NONE = "", "None"
+        TRIP_CANCELLED = "TRIP_CANCELLED", "HIGH 5 cancelled the trip"
+        TRIP_MOVED = "TRIP_MOVED", "HIGH 5 moved the trip"
 
     class PaymentStatus(models.TextChoices):
         PENDING = "PENDING", "Pending"
@@ -82,6 +92,13 @@ class Booking(models.Model):
         blank=True
     )
 
+    # Set when HIGH 5 cancels or moves the trip (transport views). Shown on
+    # My Bookings until the passenger dismisses it; also emailed.
+    notice = models.CharField(max_length=20, choices=Notice.choices, blank=True, default="")
+    notice_text = models.CharField(max_length=300, blank=True, default="")
+    notice_at = models.DateTimeField(null=True, blank=True)
+    notice_dismissed = models.BooleanField(default=False)
+
     class Meta:
         ordering = ["-booked_at"]
         indexes = [
@@ -108,6 +125,16 @@ class Booking(models.Model):
                 kwargs["update_fields"] = set(update_fields) | {"paid_at"}
 
         super().save(*args, **kwargs)
+
+    @property
+    def change_payments(self):
+        """Money paid later for moving to another trip (fees + fare differences)."""
+        return sum((c.amount_paid for c in self.changes.all()), Decimal("0"))
+
+    @property
+    def amount_paid(self):
+        """Everything paid for this booking: the fare when booking plus any trip changes."""
+        return self.total_amount + self.change_payments
 
     @property
     def seat_list(self):
@@ -144,5 +171,34 @@ class PassengerDetail(models.Model):
         blank=True
     )
 
+    # Ticked by staff on the trip's passenger list. A booking with anyone
+    # boarded cannot use "Missed your bus?".
+    boarded = models.BooleanField(default=False)
+
     def __str__(self):
         return f"{self.full_name} - {self.booking.booking_ref}"
+
+
+class BookingChange(models.Model):
+    """A booking moved to another trip by the passenger, inside the last hours
+    before departure (LATE) or after missing the bus (MISSED). The fee and any
+    fare difference are paid at once and count as revenue on `created_at`."""
+
+    class Reason(models.TextChoices):
+        LATE = "LATE", "Changed in the last hours"
+        MISSED = "MISSED", "Missed the bus"
+
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name="changes")
+    from_schedule = models.ForeignKey("transport.Schedule", on_delete=models.PROTECT, related_name="+")
+    to_schedule = models.ForeignKey("transport.Schedule", on_delete=models.PROTECT, related_name="+")
+    reason = models.CharField(max_length=10, choices=Reason.choices)
+    change_fee = models.DecimalField(max_digits=10, decimal_places=2)
+    fare_difference = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    amount_paid = models.DecimalField(max_digits=10, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+
+    def __str__(self):
+        return f"{self.booking.booking_ref}: {self.from_schedule_id} -> {self.to_schedule_id}"

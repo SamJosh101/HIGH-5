@@ -1,0 +1,12 @@
+{% autoescape off %}Hello {{ first_name }}. HIGH 5 has moved this trip, so {% if is_booker %}your booking{% else %}the booking {{ booker_name }} made for you{% endif %} now leaves at the new time below. Your seats stay the same.
+
+{{ route.origin }} -> {{ route.destination }}
+Now: {{ departure|date:"D, j M Y" }} at {{ departure|time:"g:i A" }}
+Was: {{ booking.notice_text }}
+Booking reference: {{ booking.booking_ref }}
+
+If the new time doesn't suit you, cancel for a full refund ({{ currency }}{{ amount_paid|floatformat:"-2g" }}) until the bus leaves.{% if is_booker %}
+Your ticket: {{ ticket_url }}{% else %} To cancel, ask {{ booker_name }}.{% endif %}
+
+– The HIGH 5 team
+{% endautoescape %}
