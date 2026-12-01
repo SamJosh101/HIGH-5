@@ -27,7 +27,7 @@
       <td class="h5-actions">
         <a href="{% url 'transport:schedule_passengers' schedule.pk %}">Passengers</a>
         <a href="{% url 'transport:schedule_edit' schedule.pk %}">Edit</a>
-        {% if schedule.status == 'SCHEDULED' %}<form method="post" action="{% url 'transport:schedule_cancel' schedule.pk %}" onsubmit="return confirm('Cancel this trip? Every booking on it will be cancelled, paid ones marked refunded, and the travellers emailed.')">{% csrf_token %}<button class="danger" type="submit">Cancel trip</button></form>{% endif %}
+        {% if schedule.status == 'SCHEDULED' %}<form method="post" action="{% url 'transport:schedule_cancel' schedule.pk %}" data-confirm-title="Cancel the {{ schedule.route.origin }} → {{ schedule.route.destination }} trip?" data-confirm="Every booking on it is cancelled, paid ones are **refunded in full**, and the travellers are emailed. This can't be undone." data-confirm-ok="Cancel trip" data-confirm-cancel="Keep the trip">{% csrf_token %}<button class="danger" type="submit">Cancel trip</button></form>{% endif %}
       </td>
     </tr>
   {% empty %}

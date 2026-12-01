@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HIGH 5 – confirm dialog concept</title>
+<style>
+  body { margin: 0; background: #07090d; font-family: "Segoe UI", system-ui, sans-serif; color: #f2f4f8; }
+  .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; padding: 36px; }
+  .label { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #8b93a3; margin: 0 0 10px; }
+  .stage { position: relative; height: 430px; border-radius: 20px; overflow: hidden; border: 1px solid rgba(255,255,255,.08);
+           background: #0b0e14; }
+  .page { padding: 28px 32px; opacity: .35; filter: blur(1.5px); }
+  .page h1 { font-weight: 300; font-size: 44px; margin: 0 0 22px; }
+  .row { display: flex; justify-content: space-between; padding: 16px 0; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 16px; }
+  .row span:last-child { color: #ff8b8b; }
+  .scrim { position: absolute; inset: 0; background: rgba(5,7,10,.55); backdrop-filter: blur(3px); display: grid; place-items: center; }
+  .dlg { width: 420px; background: #11141b; border: 1px solid rgba(255,255,255,.1); border-radius: 22px;
+         box-shadow: 0 40px 90px rgba(0,0,0,.6); padding: 26px 26px 22px; }
+  .icon { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; margin-bottom: 16px; }
+  .icon.danger { background: rgba(255,107,107,.12); color: #ff8b8b; }
+  .icon.warn { background: rgba(245,165,36,.12); color: #f5a524; }
+  .dlg h2 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+  .dlg p { font-size: 14.5px; color: #c9ced8; line-height: 1.55; margin: 0; }
+  .dlg b { color: #fff; }
+  .btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+  .btn { padding: 11px 18px; border-radius: 13px; font-weight: 600; font-size: 14.5px; border: 1px solid rgba(255,255,255,.16); color: #dfe4ee; background: transparent; }
+  .btn.red { border: 0; background: linear-gradient(180deg,#ff6b6b,#e04848); color: #fff; box-shadow: 0 10px 28px rgba(224,72,72,.3); }
+  .notes { grid-column: 1 / -1; color: #c9ced8; font-size: 14px; line-height: 1.7; margin: 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <p class="label">Admin · deleting a route</p>
+    <div class="stage">
+      <div class="page"><h1>Routes</h1>
+        <div class="row"><span>Abuja → Kaduna</span><span>Delete</span></div>
+        <div class="row"><span>Lagos → Abuja</span><span>Delete</span></div>
+        <div class="row"><span>Lagos → Ibadan</span><span>Delete</span></div>
+      </div>
+      <div class="scrim"><div class="dlg">
+        <div class="icon danger">🗑</div>
+        <h2>Delete Abuja → Kaduna?</h2>
+        <p>This removes the route for good. Routes that already have trips can't be deleted – mark them <b>Inactive</b> instead.</p>
+        <div class="btns"><span class="btn">Keep it</span><span class="btn red">Delete route</span></div>
+      </div></div>
+    </div>
+  </div>
+  <div>
+    <p class="label">Passenger · giving up a booking</p>
+    <div class="stage">
+      <div class="page"><h1>Your ticket</h1>
+        <div class="row"><span>H5-I32LXWDPN · Abuja → Kaduna</span><span>Give up…</span></div>
+      </div>
+      <div class="scrim"><div class="dlg">
+        <div class="icon warn">!</div>
+        <h2>Give up this booking?</h2>
+        <p>Your seats are released for other travellers and the <b>₦12,000</b> you paid is <b>not refunded</b>. This can't be undone.</p>
+        <div class="btns"><span class="btn">Go back</span><span class="btn red">Give up booking</span></div>
+      </div></div>
+    </div>
+  </div>
+  <ul class="notes">
+    <li>Replaces all 7 browser pop-ups: delete route, delete bus, cancel trip (2 places), give up booking, and cancel booking (ticket page and booking page).</li>
+    <li>Same dark HIGH 5 look; the page behind dims and blurs. Esc or “Keep it” closes it, Enter confirms, focus stays inside the dialog (keyboard and screen-reader friendly).</li>
+    <li>One shared script: any form gets <code>data-confirm="…"</code> instead of <code>onsubmit="return confirm(…)"</code>. Without JavaScript the action still works (the server checks it anyway).</li>
+  </ul>
+</div>
+</body>
+</html>

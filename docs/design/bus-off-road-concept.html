@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HIGH 5 – taking a bus off the road (concept)</title>
+<style>
+  body { margin: 0; background: #07090d; font-family: "Segoe UI", system-ui, sans-serif; color: #f2f4f8; }
+  .wrap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; padding: 32px; }
+  .label { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #8b93a3; margin: 0 0 4px; }
+  .sub { font-size: 13px; color: #c9ced8; margin: 0 0 12px; min-height: 36px; line-height: 1.4; }
+  .stage { position: relative; height: 640px; border-radius: 20px; overflow: hidden; border: 1px solid rgba(255,255,255,.08); background: #0b0e14; }
+  .page { padding: 24px 26px; opacity: .3; filter: blur(1.5px); }
+  .page h1 { font-weight: 300; font-size: 38px; margin: 0 0 18px; }
+  .row { display: flex; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid rgba(255,255,255,.08); font-size: 14px; }
+  .scrim { position: absolute; inset: 0; background: rgba(5,7,10,.55); display: grid; place-items: center; padding: 16px; }
+  .dlg { width: 100%; max-width: 380px; background: #11141b; border: 1px solid rgba(255,255,255,.1); border-radius: 22px; box-shadow: 0 40px 90px rgba(0,0,0,.6); padding: 24px 22px 20px; }
+  .icon { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 20px; font-weight: 700; margin-bottom: 14px; }
+  .danger { background: rgba(255,107,107,.12); color: #ff8b8b; }
+  .warn { background: rgba(245,165,36,.12); color: #f5a524; }
+  .info { background: rgba(59,119,255,.16); color: #9fb8ff; }
+  h2 { font-size: 19px; font-weight: 600; margin: 0 0 8px; }
+  p { font-size: 14px; color: #c9ced8; line-height: 1.5; margin: 0; }
+  b { color: #fff; }
+  .facts { margin: 14px 0 0; padding: 12px 14px; border-radius: 14px; background: #0b0e14; border: 1px solid rgba(255,255,255,.08); font-size: 13.5px; }
+  .facts div { display: flex; justify-content: space-between; padding: 4px 0; color: #c9ced8; }
+  .facts div b { font-weight: 600; }
+  .choice { margin-top: 12px; display: grid; gap: 8px; }
+  .opt { display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; border-radius: 13px; border: 1px solid rgba(255,255,255,.1); font-size: 13.5px; color: #c9ced8; }
+  .opt.on { border-color: rgba(59,119,255,.55); background: rgba(59,119,255,.08); }
+  .dot { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid rgba(255,255,255,.3); margin-top: 2px; }
+  .opt.on .dot { border-color: #3b77ff; box-shadow: inset 0 0 0 3px #11141b; background: #3b77ff; }
+  .opt strong { display: block; margin-bottom: 2px; color: #fff; }
+  .sel { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #0b0e14; border: 1px solid rgba(255,255,255,.12); color: #fff; font-size: 13px; display: flex; justify-content: space-between; }
+  .btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+  .btn { padding: 10px 16px; border-radius: 13px; font-weight: 600; font-size: 14px; border: 1px solid rgba(255,255,255,.16); color: #dfe4ee; }
+  .btn.red { border: 0; background: linear-gradient(180deg,#ff6b6b,#e04848); color: #fff; }
+  .btn.blue { border: 0; background: linear-gradient(180deg,#3b77ff,#2457e6); color: #fff; }
+  .road { display: inline-flex; gap: 6px; align-items: center; padding: 3px 9px; border-radius: 999px; background: rgba(245,165,36,.14); color: #f5a524; font-size: 12px; font-weight: 600; }
+  .notes { grid-column: 1 / -1; color: #c9ced8; font-size: 14px; line-height: 1.7; margin: 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div>
+    <p class="label">1 · Bus on the road with passengers</p>
+    <p class="sub">Delete, Maintenance, Unavailable or untick “Is active” – blocked until the trip is completed.</p>
+    <div class="stage">
+      <div class="page"><h1>Buses</h1>
+        <div class="row"><span>H5-ABJ-01 · Standard</span><span>On the road</span></div>
+        <div class="row"><span>H5-LAG-02 · Luxury</span><span>Assigned</span></div>
+      </div>
+      <div class="scrim"><div class="dlg">
+        <div class="icon warn">!</div>
+        <h2>H5-ABJ-01 is on the road</h2>
+        <p>It is driving <b>Abuja → Kaduna</b> with <b>14 passengers</b> on board. You can delete it, deactivate it or send it to maintenance after the trip is completed.</p>
+        <div class="facts">
+          <div><span>Left</span><b>1:05 PM</b></div>
+          <div><span>Arrives</span><b>4:05 PM</b></div>
+          <div><span>Status</span><span class="road">● On the road</span></div>
+        </div>
+        <div class="btns"><span class="btn">OK</span></div>
+      </div></div>
+    </div>
+  </div>
+
+  <div>
+    <p class="label">2 · Bus with upcoming trips</p>
+    <p class="sub">Deleting or deactivating it: see what happens first, then move the trips or cancel them.</p>
+    <div class="stage">
+      <div class="page"><h1>Buses</h1>
+        <div class="row"><span>H5-LAG-02 · Luxury</span><span>Delete</span></div>
+      </div>
+      <div class="scrim"><div class="dlg">
+        <div class="icon danger">🗑</div>
+        <h2>Delete bus H5-LAG-02?</h2>
+        <p>It has upcoming trips with passengers booked.</p>
+        <div class="facts">
+          <div><span>Upcoming trips</span><b>3</b></div>
+          <div><span>Passengers booked</span><b>27</b></div>
+          <div><span>Paid so far</span><b>₦412,000</b></div>
+        </div>
+        <div class="choice">
+          <div class="opt on"><span class="dot"></span><div><strong>Move the trips to another bus</strong>Passengers keep their seats and are emailed the new bus.
+            <div class="sel"><span>H5-LAG-07 · Luxury · free at those times</span><span>▾</span></div></div></div>
+          <div class="opt"><span class="dot"></span><div><strong>Cancel the trips</strong>27 passengers refunded <b>₦412,000</b> in full and emailed.</div></div>
+        </div>
+        <div class="btns"><span class="btn">Keep the bus</span><span class="btn red">Move trips and delete</span></div>
+      </div></div>
+    </div>
+  </div>
+
+  <div>
+    <p class="label">3 · Edit bus: maintenance or inactive</p>
+    <p class="sub">Same check when saving the bus form, so the warning can't be skipped.</p>
+    <div class="stage">
+      <div class="page"><h1>Edit bus</h1>
+        <div class="row"><span>Status</span><span>Maintenance</span></div>
+        <div class="row"><span>Is active</span><span>☐</span></div>
+      </div>
+      <div class="scrim"><div class="dlg">
+        <div class="icon warn">!</div>
+        <h2>Send H5-LAG-02 to maintenance?</h2>
+        <p>3 upcoming trips use this bus. Choose what happens to them.</p>
+        <div class="facts">
+          <div><span>Sat 5 Dec · Lagos → Abuja · 7:00 AM</span><b>12</b></div>
+          <div><span>Sun 6 Dec · Abuja → Lagos · 8:00 AM</span><b>9</b></div>
+          <div><span>Tue 8 Dec · Lagos → Ibadan · 6:30 AM</span><b>6</b></div>
+        </div>
+        <div class="choice">
+          <div class="opt"><span class="dot"></span><div><strong>Move the trips to another bus</strong>No free bus of this type at those times.</div></div>
+          <div class="opt on"><span class="dot"></span><div><strong>Cancel the trips</strong>27 passengers refunded in full and emailed.</div></div>
+        </div>
+        <div class="btns"><span class="btn">Go back</span><span class="btn red">Cancel trips and save</span></div>
+      </div></div>
+    </div>
+  </div>
+
+  <ul class="notes">
+    <li><b>On the road</b> = the trip has left and not yet arrived, with live bookings. Then nothing can take the bus off the road; the bus list shows an “On the road” badge.</li>
+    <li><b>Delete</b>: a bus that never had trips is really deleted. A bus with past trips is <b>retired</b> instead (hidden from the bus list, can’t get new trips) so old bookings and Reports stay correct.</li>
+    <li><b>Move</b> lists only buses of the same type with enough seats that are free at every one of those trips. If there is none, only “Cancel the trips” can be chosen.</li>
+    <li><b>Cancel</b> uses the existing cancel-trip flow: full refund (including any change fees), email, and the red notice on My Bookings. Given-up bookings are not refunded. The server checks all of this again, not just the dialog.</li>
+  </ul>
+</div>
+</body>
+</html>

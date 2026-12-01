@@ -89,6 +89,9 @@ A route has **no intermediate stops** in the SRS (FR-08, §5.1). Pages show depa
 | total_seats | PositiveSmallIntegerField | `MinValueValidator(1)`, CheckConstraint `> 0` |
 | status | CharField(20) + choices | *(added)* `AVAILABLE` / `ASSIGNED` / `MAINTENANCE` / `UNAVAILABLE`, default `AVAILABLE`. Set by the schedule admin pages; buses in maintenance cannot be scheduled |
 | is_active | BooleanField | default True |
+| is_retired | BooleanField | *(added, migration 0003)* default False. "Deleting" a bus that has past trips retires it instead: hidden from the bus list, inactive, never given trips; old bookings and revenue still point to it |
+
+**Taking a bus off the road** (delete, deactivate, Maintenance, Unavailable – `transport/bus_rules.py`, decided with Sam, Dec 2026): blocked while the bus is on the road with passengers (a trip has left, not arrived, with live bookings). Otherwise its upcoming trips are first moved to a free bus of the same type with at least as many seats (passengers keep their seats and are emailed), or cancelled (paid bookings refunded in full, everyone emailed, notice on My Bookings; forfeited bookings stay unrefunded).
 
 ### Schedule
 | Field | Type | Constraints |

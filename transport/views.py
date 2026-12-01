@@ -44,9 +44,10 @@ def _moved_bookings_note(request, schedule, old_departure):
     return note + " The emails could not be sent (check the email settings)."
 
 
-# Buses an admin has taken off the road. They can't be given new trips, and the
-# app never changes these two statuses itself: only an admin sets or clears them.
-OFF_ROAD = (Bus.Status.MAINTENANCE, Bus.Status.UNAVAILABLE)
+# Buses an admin has taken off the road (Maintenance, Unavailable). They can't
+# be given new trips, and the app never sets these two statuses itself.
+from . import bus_rules  # noqa: E402
+from .bus_rules import OFF_ROAD  # noqa: E402
 
 
 def _refresh_bus_status(bus):
@@ -66,7 +67,7 @@ def manage_index(request):
     today = timezone.localdate()
     context = {
         "route_count": Route.objects.count(),
-        "bus_count": Bus.objects.count(),
+        "bus_count": Bus.objects.filter(is_retired=False).count(),
         "schedule_count": Schedule.objects.count(),
         "today_departures": Schedule.objects.filter(departure_date=today).exclude(status=Schedule.Status.CANCELLED).count(),
         "available_buses": Bus.objects.filter(status=Bus.Status.AVAILABLE, is_active=True).count(),
@@ -126,15 +127,19 @@ def route_delete(request, pk):
 
 @admin_required
 def bus_list(request):
-    buses = Bus.objects.all()
+    buses = Bus.objects.filter(is_retired=False)
     query = request.GET.get("q", "").strip()
     status = request.GET.get("status", "")
     if query:
         buses = buses.filter(name_or_plate__icontains=query)
     if status:
         buses = buses.filter(status=status)
+    page = Paginator(buses, 20).get_page(request.GET.get("page"))
+    on_road = bus_rules.trips_on_road(buses=list(page.object_list))
+    for bus in page:
+        bus.on_road = on_road.get(bus.pk)
     return render(request, "transport/buses.html", {
-        "buses": Paginator(buses, 20).get_page(request.GET.get("page")),
+        "buses": page,
         "q": query,
         "status": status,
         "statuses": Bus.Status.choices,
@@ -153,29 +158,95 @@ def bus_create(request):
 
 @admin_required
 def bus_edit(request, pk):
-    bus = get_object_or_404(Bus, pk=pk)
+    bus = get_object_or_404(Bus, pk=pk, is_retired=False)
+    was_active, was_status = bus.is_active, bus.status  # the form changes `bus` when it validates
     form = BusForm(request.POST or None, instance=bus)
     if request.method == "POST" and form.is_valid():
+        going_off = (was_active and not form.cleaned_data["is_active"]) or (
+            was_status not in OFF_ROAD and form.cleaned_data["status"] in OFF_ROAD)
+        if going_off:
+            fresh = Bus.objects.get(pk=bus.pk)  # facts about the saved bus, not the edited copy
+            if form.cleaned_data["status"] in OFF_ROAD and form.cleaned_data["status"] != was_status:
+                action = f"Send {fresh.name_or_plate} to {form.cleaned_data['status'].lower()}?"                     if form.cleaned_data["status"] == Bus.Status.MAINTENANCE else f"Mark {fresh.name_or_plate} unavailable?"
+            else:
+                action = f"Take {fresh.name_or_plate} out of service?"
+            result = _off_road(request, fresh, mode="edit", title=action,
+                               keep=[(k, v) for k, vs in request.POST.lists() for v in vs
+                                     if k not in ("csrfmiddlewaretoken", "plan", "new_bus")])
+            if result is not None:
+                return result
         form.save()
-        messages.success(request, "Bus updated.")
+        _refresh_bus_status(bus)
+        messages.success(request, "Bus updated." + getattr(request, "off_road_note", ""))
         return redirect("transport:bus_list")
     return render(request, "transport/bus_form.html", {"form": form, "title": "Edit bus", "object": bus})
 
 
 @admin_required
 def bus_delete(request, pk):
-    bus = get_object_or_404(Bus, pk=pk)
-    if request.method != "POST":
-        return redirect("transport:bus_list")
-    # Any schedule (also cancelled or completed ones) keeps its bus: Schedule.bus is
-    # on_delete=PROTECT, so deleting would raise ProtectedError (a 500 page).
-    # Such buses are deactivated instead (Edit -> untick "Is active").
-    if bus.schedules.exists():
-        messages.error(request, "This bus has schedules, so it cannot be deleted. Deactivate it instead.")
+    """GET: what deleting this bus would do (blocked while it is on the road;
+    move or cancel its upcoming trips). POST: do it. A bus that has past trips
+    is retired instead of deleted."""
+    bus = get_object_or_404(Bus, pk=pk, is_retired=False)
+    result = _off_road(request, bus, mode="delete", title=f"Delete bus {bus.name_or_plate}?")
+    if result is not None:
+        return result
+    done = bus_rules.delete_or_retire(bus)
+    note = getattr(request, "off_road_note", "")
+    if done == "deleted":
+        messages.success(request, f"Bus {bus.name_or_plate} deleted." + note)
     else:
-        bus.delete()
-        messages.success(request, "Bus deleted.")
+        messages.success(request, f"Bus {bus.name_or_plate} retired: it has past trips, so it is kept for the "
+                                  f"records but hidden and can't get new trips." + note)
     return redirect("transport:bus_list")
+
+
+def _off_road(request, bus, mode, title, keep=()):
+    """Shared by delete and edit. Returns a response to show (the blocked
+    card, or the move/cancel choice), or None when the caller may go ahead
+    (after moving or cancelling the trips; request.off_road_note says what
+    happened)."""
+    on_road = bus_rules.trips_on_road(buses=[bus]).get(bus.pk)
+    trips = bus_rules.upcoming_trips(bus)
+    plan = request.POST.get("plan") if request.method == "POST" else None
+    context = {
+        "bus": bus, "mode": mode, "title": title, "keep": keep, "on_road": on_road,
+        "trips": trips, "totals": bus_rules.totals(trips),
+        "action_url": request.path,
+    }
+    if on_road:
+        return render(request, "transport/bus_off_road.html", context, status=409 if request.method == "POST" else 200)
+    if not trips:
+        if mode == "delete" and request.method != "POST":
+            return render(request, "transport/bus_off_road.html", context)
+        return None
+    candidates = bus_rules.replacement_buses(bus, trips)
+    context["candidates"] = candidates
+    if plan == "move":
+        new_bus = next((c for c in candidates if str(c.pk) == request.POST.get("new_bus")), None)
+        if new_bus is None:
+            context["error"] = "Choose a bus that is free for all these trips."
+            return render(request, "transport/bus_off_road.html", context, status=400)
+        ids = bus_rules.move_trips(trips, new_bus)
+        _refresh_bus_status(new_bus)
+        sent = 0
+        if ids:
+            from bookings.emails import send_bus_changed_emails
+            sent = send_bus_changed_emails(ids, request.build_absolute_uri("/"), bus.name_or_plate)
+        request.off_road_note = (f" {len(trips)} trip{'s' if len(trips) != 1 else ''} moved to {new_bus.name_or_plate}"
+                                 + (f"; {sent} email{'s' if sent != 1 else ''} sent." if sent else "."))
+        return None
+    if plan == "cancel":
+        cancelled, ids = bus_rules.cancel_trips(trips)
+        sent = 0
+        if ids:
+            from bookings.emails import send_trip_cancelled_emails
+            sent = send_trip_cancelled_emails(ids, request.build_absolute_uri("/"))
+        request.off_road_note = (f" {len(trips)} trip{'s' if len(trips) != 1 else ''} cancelled, "
+                                 f"{cancelled} booking{'s' if cancelled != 1 else ''} refunded"
+                                 + (f"; {sent} email{'s' if sent != 1 else ''} sent." if sent else "."))
+        return None
+    return render(request, "transport/bus_off_road.html", context)
 
 
 @admin_required

@@ -21,11 +21,11 @@
     <tr>
       <td><span class="h5-ref">{{ bus.name_or_plate }}</span><small>{{ bus.get_bus_type_display }}</small></td>
       <td data-label="Seats">{{ bus.total_seats }}</td>
-      <td><span class="h5-status{% if bus.status == 'AVAILABLE' %} success{% elif bus.status == 'ASSIGNED' %} info{% elif bus.status == 'MAINTENANCE' %} warn{% endif %}">{{ bus.get_status_display }}</span></td>
+      <td><span class="h5-status{% if bus.status == 'AVAILABLE' %} success{% elif bus.status == 'ASSIGNED' %} info{% elif bus.status == 'MAINTENANCE' %} warn{% endif %}">{{ bus.get_status_display }}</span>{% if bus.on_road %} <a class="h5-onroad" href="{% url 'transport:schedule_passengers' bus.on_road.schedule.pk %}" title="{{ bus.on_road.schedule.route.origin }} → {{ bus.on_road.schedule.route.destination }}, arrives {{ bus.on_road.arrival|time:'g:i A' }}">● On the road</a>{% endif %}</td>
       <td data-label="In service">{% if bus.is_active %}Yes{% else %}<span class="h5-muted">No</span>{% endif %}</td>
       <td class="h5-actions">
         <a href="{% url 'transport:bus_edit' bus.pk %}">Edit</a>
-        <form method="post" action="{% url 'transport:bus_delete' bus.pk %}" onsubmit="return confirm('Delete this bus?')">{% csrf_token %}<button class="danger" type="submit">Delete</button></form>
+        <a class="danger" href="{% url 'transport:bus_delete' bus.pk %}">Delete</a>
       </td>
     </tr>
   {% empty %}

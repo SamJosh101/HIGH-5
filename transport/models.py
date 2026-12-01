@@ -66,6 +66,9 @@ class Bus(models.Model):
     )
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.AVAILABLE)
     is_active = models.BooleanField(default=True)
+    # "Deleted" by an admin but kept because it has past trips (bookings and
+    # revenue still point to it). Hidden from the bus list; never given trips.
+    is_retired = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["name_or_plate"]

@@ -603,3 +603,51 @@ h1, h2, h3, h4, h5 { color: var(--hx-text); }
 }
 .h5-seats-link { color: inherit; text-decoration: none; }
 .h5-seats-link:hover { color: #fff; text-decoration: underline; }
+
+/* ===== Confirm dialog (high5.js H5.confirm / form[data-confirm]) – docs/design/confirm-dialog-concept.png ===== */
+.h5-dialog { width: min(440px, calc(100vw - 32px)); padding: 0; border: 0; background: transparent; color: var(--hx-text); overflow: visible; }
+.h5-dialog::backdrop { background: rgba(5, 7, 10, .6); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.h5-dialog[open] { animation: h5-dialog-in .22s var(--hx-ease); }
+.h5-dialog[open]::backdrop { animation: h5-dialog-fade .22s ease; }
+@keyframes h5-dialog-in { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+@keyframes h5-dialog-fade { from { opacity: 0; } }
+.h5-dialog-box { margin: 0; padding: 26px 26px 22px; background: #11141b; border: 1px solid rgba(255, 255, 255, .1); border-radius: 22px; box-shadow: 0 40px 90px rgba(0, 0, 0, .6); }
+.h5-dialog-icon { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; font-weight: 700; margin-bottom: 16px; background: rgba(255, 107, 107, .12); color: #ff8b8b; }
+.h5-dialog[data-tone="warn"] .h5-dialog-icon { background: rgba(245, 165, 36, .12); color: var(--hx-amber); }
+.h5-dialog h2 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+.h5-dialog p { font-size: 14.5px; color: #c9ced8; line-height: 1.55; margin: 0; }
+.h5-dialog p b { color: #fff; }
+.h5-dialog-btns { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.h5-dialog-btns button { padding: 11px 18px; border-radius: 13px; font: inherit; font-weight: 600; font-size: 14.5px; cursor: pointer; transition: transform .2s var(--hx-ease), background .2s; }
+.h5-dialog-cancel { border: 1px solid rgba(255, 255, 255, .16); background: transparent; color: #dfe4ee; }
+.h5-dialog-cancel:hover { background: rgba(255, 255, 255, .06); color: #fff; }
+.h5-dialog-ok { border: 0; color: #fff; background: linear-gradient(180deg, #ff6b6b, #e04848); box-shadow: 0 10px 28px rgba(224, 72, 72, .3); }
+.h5-dialog-ok:hover { transform: translateY(-1px); }
+.h5-dialog-btns button:focus-visible { outline: 2px solid #9fb8ff; outline-offset: 3px; }
+@media (max-width: 480px) { .h5-dialog-btns button { flex: 1; } }
+@media (prefers-reduced-motion: reduce) { .h5-dialog[open], .h5-dialog[open]::backdrop { animation: none; } }
+
+/* ===== Taking a bus off the road (transport/bus_off_road.html) – docs/design/bus-off-road-concept.png ===== */
+.h5-offroad { max-width: 560px; margin: 8px auto 0; }
+.h5-offroad .h5-dialog-box { animation: h5-dialog-in .25s var(--hx-ease); }
+.h5-offroad h2 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+.h5-offroad p { font-size: 14.5px; color: #c9ced8; line-height: 1.55; margin: 0; }
+.h5-offroad p b { color: #fff; }
+.h5-dialog-icon.is-warn { background: rgba(245, 165, 36, .12); color: var(--hx-amber); }
+.h5-offroad .h5-dialog-btns a, .h5-offroad .h5-dialog-btns button { padding: 11px 18px; border-radius: 13px; font: inherit; font-weight: 600; font-size: 14.5px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+.h5-offroad .h5-dialog-ok.is-neutral { background: #f2f4f8; color: #0b0e15; box-shadow: none; }
+.h5-off-facts { margin: 16px 0 0; padding: 12px 14px; border-radius: 14px; background: #0b0e14; border: 1px solid var(--hx-line); font-size: 13.5px; }
+.h5-off-facts div { display: flex; justify-content: space-between; gap: 14px; padding: 5px 0; }
+.h5-off-facts dt { font-weight: 400; color: #c9ced8; }
+.h5-off-facts dd { margin: 0; font-weight: 600; color: #fff; white-space: nowrap; }
+.h5-off-facts .is-total { border-top: 1px solid var(--hx-line); margin-top: 6px; padding-top: 10px; }
+.h5-onroad { display: inline-block; padding: 3px 10px; border-radius: 999px; background: rgba(245, 165, 36, .14); color: var(--hx-amber); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.h5-off-choice { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; border: 0; }
+.h5-off-opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .1); font-size: 13.5px; color: #c9ced8; cursor: pointer; margin: 0; }
+.h5-off-opt:has(input:checked) { border-color: rgba(59, 119, 255, .55); background: rgba(59, 119, 255, .08); }
+.h5-off-opt.is-off { opacity: .55; cursor: default; }
+.h5-off-opt input { margin-top: 3px; accent-color: #3b77ff; }
+.h5-off-opt strong { display: block; color: #fff; margin-bottom: 2px; }
+.h5-off-opt b { color: #fff; }
+.h5-off-opt select { display: block; width: 100%; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #0b0e14; color: #fff; border: 1px solid rgba(255, 255, 255, .14); font: inherit; font-size: 13px; }
+.h5-off-error { margin-top: 12px !important; color: #ffb4b4 !important; }

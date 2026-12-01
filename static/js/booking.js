@@ -491,9 +491,12 @@ const cancelButton = document.querySelector("#cancelBookingBtn");
 if (cancelButton) {
     cancelButton.addEventListener("click", async () => {
 
-        const confirmed = window.confirm(
-            "Are you sure you want to cancel this booking?"
-        );
+        const confirmed = await window.H5.confirm({
+            title: "Cancel this booking?",
+            text: "Your seats are released and anything you paid is **refunded in full**.",
+            ok: "Cancel booking",
+            cancel: "Keep booking",
+        });
 
         if (!confirmed) {
             return;

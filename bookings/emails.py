@@ -1,5 +1,5 @@
 """Booking emails: the ticket after booking, and the notices when HIGH 5
-cancels a trip or moves it to a new date or time.
+cancels a trip, moves it to a new date or time, or gives it another bus.
 
 Both go to the account that booked and to every traveller on the booking who
 gave an email (each address once). Sending never breaks the page: a failure
@@ -141,3 +141,33 @@ def send_trip_moved_emails(booking_ids, base_url):
             }
             messages.append(_message(subject, "trip_moved", context, address))
     return len(_send_all(messages, "trip moved"))
+
+
+def send_bus_changed_emails(booking_ids, base_url, old_bus):
+    """Tell everyone on these bookings that their trip now runs with another
+    bus (same time, same seat numbers). Returns how many emails were sent."""
+    bookings = (
+        Booking.objects.filter(pk__in=list(booking_ids))
+        .select_related("schedule", "schedule__route", "schedule__bus", "passenger")
+        .prefetch_related("passengers", "changes")
+    )
+    messages = []
+    for booking in bookings:
+        facts = ticket_facts(booking)
+        route = facts["route"]
+        subject = (
+            f"New bus for your trip: {route.origin} → {route.destination}, "
+            f"{facts['departure']:%a} {facts['departure'].day} {facts['departure']:%b} ({booking.booking_ref})"
+        )
+        ticket_url = base_url.rstrip("/") + reverse("bookings:ticket-detail", args=[booking.booking_ref])
+        for address, name, is_booker in _recipients(booking, facts["travellers"]):
+            context = {
+                **facts,
+                "first_name": _first_name(name),
+                "is_booker": is_booker,
+                "booker_name": booking.passenger.full_name,
+                "ticket_url": ticket_url,
+                "old_bus": old_bus,
+            }
+            messages.append(_message(subject, "bus_changed", context, address))
+    return len(_send_all(messages, "bus changed"))

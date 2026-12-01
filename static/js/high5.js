@@ -231,4 +231,87 @@
       if (input.value !== digits) input.value = digits;
     });
   });
+
+  /* ---------- confirm dialog (replaces the browser's confirm() pop-up) ----------
+     Forms:  <form data-confirm="Text" data-confirm-title="Delete X?"
+                   data-confirm-ok="Delete route" data-confirm-cancel="Keep it"
+                   data-confirm-tone="danger|warn">
+     Scripts: const ok = await H5.confirm({ title, text, ok, cancel, tone });
+     Text may mark **bold** words. Built on <dialog>: Esc and the cancel button
+     close it (so does a click outside), focus stays inside. Design: docs/design/confirm-dialog-concept.png */
+  const ICONS = {
+    danger: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+    warn: '<span aria-hidden="true">!</span>',
+  };
+  let dialog = null;
+  let answer = null; // resolves the open H5.confirm() promise
+  const finishDialog = (yes) => {
+    const resolve = answer;
+    answer = null;
+    if (dialog.open) dialog.close();
+    if (resolve) resolve(yes);
+  };
+  const buildDialog = () => {
+    dialog = document.createElement("dialog");
+    dialog.className = "h5-dialog";
+    dialog.setAttribute("aria-labelledby", "h5DialogTitle");
+    dialog.setAttribute("aria-describedby", "h5DialogText");
+    dialog.innerHTML =
+      '<div class="h5-dialog-box">' +
+      '<div class="h5-dialog-icon"></div>' +
+      '<h2 id="h5DialogTitle"></h2><p id="h5DialogText"></p>' +
+      '<div class="h5-dialog-btns">' +
+      '<button type="button" class="h5-dialog-cancel"></button>' +
+      '<button type="button" class="h5-dialog-ok"></button>' +
+      "</div></div>";
+    $(".h5-dialog-ok", dialog).addEventListener("click", () => finishDialog(true));
+    $(".h5-dialog-cancel", dialog).addEventListener("click", () => finishDialog(false));
+    // a click on the dimmed area outside the box, Esc, or any other close = cancel
+    dialog.addEventListener("click", (e) => { if (e.target === dialog) finishDialog(false); });
+    dialog.addEventListener("cancel", (e) => { e.preventDefault(); finishDialog(false); });
+    dialog.addEventListener("close", () => finishDialog(false));
+    document.body.appendChild(dialog);
+  };
+  const setText = (el, text) => {
+    el.textContent = "";
+    String(text || "").split("**").forEach((part, i) => {
+      if (!part) return;
+      if (i % 2) { const b = document.createElement("b"); b.textContent = part; el.appendChild(b); }
+      else el.appendChild(document.createTextNode(part));
+    });
+  };
+  window.H5.confirm = ({ title = "Are you sure?", text = "", ok = "Yes", cancel = "Go back", tone = "danger" } = {}) => {
+    if (!dialog) buildDialog();
+    if (typeof dialog.showModal !== "function") return Promise.resolve(window.confirm(`${title}\n\n${text.replaceAll("**", "")}`));
+    dialog.dataset.tone = tone;
+    $(".h5-dialog-icon", dialog).innerHTML = ICONS[tone] || ICONS.danger;
+    setText($("#h5DialogTitle", dialog), title);
+    setText($("#h5DialogText", dialog), text);
+    $(".h5-dialog-ok", dialog).textContent = ok;
+    $(".h5-dialog-cancel", dialog).textContent = cancel;
+    if (answer) finishDialog(false); // never two questions at once
+    return new Promise((resolve) => {
+      answer = resolve;
+      dialog.showModal();
+      $(".h5-dialog-cancel", dialog).focus(); // the safe choice has focus
+    });
+  };
+  document.addEventListener("submit", async (e) => {
+    const form = e.target;
+    if (!(form instanceof HTMLFormElement) || !form.dataset.confirm) return;
+    if (form.dataset.confirmed === "1") { delete form.dataset.confirmed; return; }
+    e.preventDefault();
+    const submitter = e.submitter;
+    const yes = await window.H5.confirm({
+      title: form.dataset.confirmTitle,
+      text: form.dataset.confirm,
+      ok: form.dataset.confirmOk,
+      cancel: form.dataset.confirmCancel,
+      tone: form.dataset.confirmTone,
+    });
+    if (!yes) return;
+    form.dataset.confirmed = "1";
+    if (submitter && submitter.form === form) form.requestSubmit(submitter);
+    else form.requestSubmit();
+  });
 })();

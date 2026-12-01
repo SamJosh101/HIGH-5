@@ -87,7 +87,7 @@
           <a class="h5-tbtn primary" href="{% url 'bookings:change-trip' booking.booking_ref %}">Choose a trip →</a>
         </div>
         <form class="h5-opt is-lose" method="post" action="{% url 'bookings:booking-forfeit' booking.booking_ref %}"
-              onsubmit="return confirm('Give up this booking? Your seats are released and the {{ currency }}{{ amount_paid|floatformat:"-2g" }} you paid is not refunded.')">
+              data-confirm-title="Give up this booking?" data-confirm="Your seats are released for other travellers and the **{{ currency }}{{ amount_paid|floatformat:"-2g" }}** you paid is **not refunded**. This can't be undone." data-confirm-ok="Give up booking" data-confirm-cancel="Go back" data-confirm-tone="warn">
           {% csrf_token %}
           <div><h3>Cancel without a refund</h3><p>Your seats are released. The {{ currency }}{{ amount_paid|floatformat:"-2g" }} you paid is not refunded.</p></div>
           <button type="submit" class="h5-tbtn danger">Give up…</button>

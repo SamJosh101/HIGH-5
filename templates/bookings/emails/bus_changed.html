@@ -1,0 +1,30 @@
+{% comment %}Sent when HIGH 5 moves a trip to another bus (bookings/emails.py). Inline styles only.{% endcomment %}<!doctype html>
+<html lang="en">
+<body style="margin:0;padding:24px 12px;background:#f3f4f8;font-family:'Segoe UI',Arial,sans-serif;color:#1b2030;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden;">
+  <tr><td style="background:#0b0e15;padding:18px 24px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td style="color:#ffffff;font-weight:700;letter-spacing:4px;font-size:14px;"><span style="display:inline-block;background:#f5a524;color:#111111;border-radius:7px;padding:4px 7px;letter-spacing:0;font-size:12px;margin-right:8px;">H5</span>HIGH 5</td>
+      <td align="right" style="color:#aab2c2;font-size:12px;letter-spacing:2px;text-transform:uppercase;">Trip update</td>
+    </tr></table>
+  </td></tr>
+  <tr><td style="padding:24px;">
+    <h1 style="margin:0 0 6px;font-size:22px;color:#0b0e15;">Your trip has a new bus</h1>
+    <p style="margin:0;color:#3b4254;line-height:1.55;">Hello {{ first_name }}. {% if is_booker %}Your trip{% else %}The trip {{ booker_name }} booked for you{% endif %} now runs with another bus. The time and your seat numbers stay the same.</p>
+    <div style="margin-top:14px;background:#eef3ff;color:#23408f;border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.5;">
+      {{ route.origin }} &rarr; {{ route.destination }} · {{ departure|date:"D, j M Y" }} at {{ departure|time:"g:i A" }}<br>
+      <b>Bus: {{ bus.name_or_plate }} ({{ bus.get_bus_type_display }})</b><br>
+      <span style="color:#6b7385;text-decoration:line-through;">Was: {{ old_bus }}</span>
+    </div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;font-size:14.5px;">
+      <tr><td style="padding:9px 0;border-bottom:1px solid #eceef3;color:#6b7385;">Booking reference</td>
+          <td align="right" style="padding:9px 0;border-bottom:1px solid #eceef3;font-weight:700;font-family:Consolas,monospace;letter-spacing:1px;">{{ booking.booking_ref }}</td></tr>
+      {% if booking.seat_list %}<tr><td style="padding:9px 0;border-bottom:1px solid #eceef3;color:#6b7385;">Seat{{ booking.seats_booked|pluralize }}</td>
+          <td align="right" style="padding:9px 0;border-bottom:1px solid #eceef3;font-weight:600;">{{ booking.seat_list }}</td></tr>{% endif %}
+    </table>
+    {% if is_booker %}<a href="{{ ticket_url }}" style="display:inline-block;margin-top:20px;background:#2f6bff;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600;">View your ticket</a>{% endif %}
+    <p style="margin:18px 0 0;font-size:12.5px;color:#7a8294;line-height:1.5;">Sent to the person who booked and to every traveller on the booking who gave an email.</p>
+  </td></tr>
+</table>
+</body>
+</html>

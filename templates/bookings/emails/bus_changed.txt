@@ -1,0 +1,12 @@
+{% autoescape off %}Hello {{ first_name }}. {% if is_booker %}Your trip{% else %}The trip {{ booker_name }} booked for you{% endif %} now runs with another bus. The time and your seat numbers stay the same.
+
+{{ route.origin }} -> {{ route.destination }}, {{ departure|date:"D, j M Y" }} at {{ departure|time:"g:i A" }}
+Bus: {{ bus.name_or_plate }} ({{ bus.get_bus_type_display }})
+Was: {{ old_bus }}
+Booking reference: {{ booking.booking_ref }}{% if booking.seat_list %}
+Seat{{ booking.seats_booked|pluralize }}: {{ booking.seat_list }}{% endif %}{% if is_booker %}
+
+Your ticket: {{ ticket_url }}{% endif %}
+
+– The HIGH 5 team
+{% endautoescape %}

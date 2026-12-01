@@ -1,0 +1,104 @@
+{% extends "admin_base.html" %}
+{% comment %}
+  Taking a bus off the road (transport.views.bus_delete / bus_edit, rules in
+  transport/bus_rules.py). Three cases:
+    * on the road with passengers -> blocked until the trip is completed
+    * upcoming trips              -> move them to a free bus, or cancel them
+    * no upcoming trips (delete)  -> plain confirmation
+  Design: docs/design/bus-off-road-concept.png
+{% endcomment %}
+{% block title %}{{ title }}{% endblock %}
+{% block admin_eyebrow %}<p><a class="h5-muted text-decoration-none" href="{% url 'transport:bus_list' %}">← Buses</a></p>{% endblock %}
+{% block heading %}{{ bus.name_or_plate }}{% endblock %}
+
+{% block admin_content %}
+<div class="h5-offroad">
+{% if on_road %}
+  {% with s=on_road.schedule %}
+  <section class="h5-dialog-box" data-tone="warn">
+    <div class="h5-dialog-icon is-warn" aria-hidden="true">!</div>
+    <h2>{{ bus.name_or_plate }} is on the road</h2>
+    <p>It is driving <b>{{ s.route.origin }} → {{ s.route.destination }}</b> with <b>{{ on_road.passengers }} passenger{{ on_road.passengers|pluralize }}</b> on board.
+      You can {% if mode == "delete" %}delete it{% else %}deactivate it or take it off the road{% endif %} after the trip is completed.</p>
+    <dl class="h5-off-facts">
+      <div><dt>Left</dt><dd>{{ on_road.departure|time:"g:i A" }}</dd></div>
+      <div><dt>Arrives</dt><dd>{{ on_road.arrival|date:"D j M," }} {{ on_road.arrival|time:"g:i A" }}</dd></div>
+      <div><dt>Status</dt><dd><span class="h5-onroad">● On the road</span></dd></div>
+    </dl>
+    <div class="h5-dialog-btns">
+      <a class="h5-dialog-cancel" href="{% url 'transport:schedule_passengers' s.pk %}">See passengers</a>
+      <a class="h5-dialog-ok is-neutral" href="{% url 'transport:bus_list' %}">OK</a>
+    </div>
+  </section>
+  {% endwith %}
+
+{% elif trips %}
+  <form class="h5-dialog-box" method="post" action="{{ action_url }}" data-off-road>
+    {% csrf_token %}
+    {% for name, value in keep %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    <div class="h5-dialog-icon{% if mode == 'edit' %} is-warn{% endif %}" aria-hidden="true">{% if mode == "delete" %}<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>{% else %}!{% endif %}</div>
+    <h2>{{ title }}</h2>
+    <p>{{ totals.trips }} upcoming trip{{ totals.trips|pluralize }} use{{ totals.trips|pluralize:"s," }} this bus. Choose what happens to {{ totals.trips|pluralize:"it,them" }}.</p>
+    <dl class="h5-off-facts">
+      {% for t in trips %}<div><dt>{{ t.departure|date:"D j M" }} · {{ t.schedule.route.origin }} → {{ t.schedule.route.destination }} · {{ t.departure|time:"g:i A" }}</dt><dd>{{ t.passengers }}</dd></div>{% endfor %}
+      <div class="is-total"><dt>Passengers booked · paid so far</dt><dd>{{ totals.passengers }} · {{ CURRENCY }}{{ totals.paid|floatformat:"-2g" }}</dd></div>
+    </dl>
+    {% if error %}<p class="h5-off-error" role="alert">{{ error }}</p>{% endif %}
+    <fieldset class="h5-off-choice">
+      <legend class="visually-hidden">What happens to the trips</legend>
+      <label class="h5-off-opt{% if not candidates %} is-off{% endif %}">
+        <input type="radio" name="plan" value="move"{% if candidates %} checked{% else %} disabled{% endif %}>
+        <span><strong>Move the trips to another bus</strong>
+          {% if candidates %}Passengers keep their seats and are emailed the new bus.
+          <select name="new_bus" aria-label="Bus to move the trips to">
+            {% for c in candidates %}<option value="{{ c.pk }}">{{ c.name_or_plate }} · {{ c.get_bus_type_display }} · {{ c.total_seats }} seats · free at those times</option>{% endfor %}
+          </select>
+          {% else %}No free {{ bus.get_bus_type_display|lower }} bus with {{ bus.total_seats }}+ seats at those times.{% endif %}</span>
+      </label>
+      <label class="h5-off-opt">
+        <input type="radio" name="plan" value="cancel"{% if not candidates %} checked{% endif %}>
+        <span><strong>Cancel the trips</strong>{% if totals.passengers %}{{ totals.passengers }} passenger{{ totals.passengers|pluralize }} refunded {% if totals.paid %}<b>{{ CURRENCY }}{{ totals.paid|floatformat:"-2g" }}</b> {% endif %}in full and emailed.{% else %}Nobody has booked them yet.{% endif %}</span>
+      </label>
+    </fieldset>
+    <div class="h5-dialog-btns">
+      <a class="h5-dialog-cancel" href="{% if mode == 'edit' %}{% url 'transport:bus_edit' bus.pk %}{% else %}{% url 'transport:bus_list' %}{% endif %}">{% if mode == "delete" %}Keep the bus{% else %}Go back{% endif %}</a>
+      <button type="submit" class="h5-dialog-ok" data-move="Move trips and {% if mode == 'delete' %}delete{% else %}save{% endif %}" data-cancel="Cancel trips and {% if mode == 'delete' %}delete{% else %}save{% endif %}">{% if candidates %}Move trips and {% else %}Cancel trips and {% endif %}{% if mode == "delete" %}delete{% else %}save{% endif %}</button>
+    </div>
+  </form>
+
+{% else %}
+  <form class="h5-dialog-box" method="post" action="{{ action_url }}">
+    {% csrf_token %}
+    <div class="h5-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></div>
+    <h2>{{ title }}</h2>
+    {% if bus.schedules.exists %}
+    <p>It has no upcoming trips. It has made trips before, so it will be <b>retired</b>: hidden from the bus list and never given new trips, while old bookings and reports stay correct.</p>
+    {% else %}
+    <p>It has never had a trip, so it is <b>removed for good</b>.</p>
+    {% endif %}
+    <div class="h5-dialog-btns">
+      <a class="h5-dialog-cancel" href="{% url 'transport:bus_list' %}">Keep the bus</a>
+      <button type="submit" class="h5-dialog-ok">{% if bus.schedules.exists %}Retire bus{% else %}Delete bus{% endif %}</button>
+    </div>
+  </form>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // The red button says what will happen: move or cancel.
+  document.querySelectorAll("[data-off-road]").forEach((form) => {
+    const button = form.querySelector(".h5-dialog-ok");
+    const update = () => {
+      const plan = form.querySelector("input[name=plan]:checked");
+      button.textContent = plan && plan.value === "move" ? button.dataset.move : button.dataset.cancel;
+    };
+    form.querySelectorAll("input[name=plan]").forEach((r) => r.addEventListener("change", update));
+    form.querySelector("select[name=new_bus]")?.addEventListener("focus", () => {
+      const move = form.querySelector("input[name=plan][value=move]");
+      if (move && !move.disabled) { move.checked = true; update(); }
+    });
+  });
+</script>
+{% endblock %}

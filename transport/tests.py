@@ -102,8 +102,8 @@ class TransportPermissionTests(TestCase):
         self.client.force_login(self.admin)
         response = self.client.post(reverse("transport:bus_delete", args=[bus.pk]), follow=True)
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "cannot be deleted")
-        self.assertTrue(Bus.objects.filter(pk=bus.pk).exists())
+        self.assertContains(response, "retired")  # kept for the records, hidden from the list
+        self.assertTrue(Bus.objects.get(pk=bus.pk).is_retired)
 
 
 class PastScheduleEditTests(TestCase):
@@ -267,3 +267,140 @@ class BusStatusTests(TestCase):
                                     self.form_data(self.bus, fare="9500.00"))
         self.assertRedirects(response, reverse("transport:schedule_list"))
         self.assertEqual(self.status_of(self.bus), Bus.Status.MAINTENANCE)
+
+
+class BusOffRoadTests(TestCase):
+    """Taking a bus off the road (transport/bus_rules.py, decided with Sam, Dec 2026)."""
+
+    def setUp(self):
+        from bookings.models import Booking
+        self.Booking = Booking
+        self.admin = User.objects.create_user(email="ops-off@example.com", password="Strongpass123",
+                                              full_name="Ops", role=User.Role.ADMIN)
+        self.rider = User.objects.create_user(email="rider-off@example.com", password="Strongpass123",
+                                              full_name="Rider Off", email_verified=True)
+        self.route = Route.objects.create(origin="Lagos", destination="Ibadan", distance_km=130,
+                                          duration_estimate=timedelta(hours=3))
+        self.bus = Bus.objects.create(name_or_plate="OFF-001", bus_type=Bus.BusType.STANDARD, total_seats=40)
+        self.client.force_login(self.admin)
+
+    def trip(self, hours_from_now, bus=None):
+        leaves = timezone.localtime() + timedelta(hours=hours_from_now)
+        return Schedule.objects.create(route=self.route, bus=bus or self.bus, fare="6000.00",
+                                       departure_date=leaves.date(),
+                                       departure_time=leaves.time().replace(second=0, microsecond=0))
+
+    def book(self, schedule, seat="3A"):
+        booking = self.Booking.objects.create(passenger=self.rider, schedule=schedule, seats_booked=1,
+                                              total_amount="6000.00",
+                                              payment_status=self.Booking.PaymentStatus.PAID)
+        booking.passengers.create(full_name="Rider Off", phone="+2348031112222", seat_number=seat)
+        return booking
+
+    def edit_data(self, **changes):
+        return {"name_or_plate": self.bus.name_or_plate, "bus_type": self.bus.bus_type,
+                "total_seats": self.bus.total_seats, "status": self.bus.status, "is_active": "on", **changes}
+
+    # --- on the road ---------------------------------------------------------
+    def test_bus_on_the_road_with_passengers_cannot_be_deleted(self):
+        self.book(self.trip(-1))  # left an hour ago, arrives in two
+        page = self.client.get(reverse("transport:bus_delete", args=[self.bus.pk]))
+        self.assertContains(page, "is on the road")
+        self.assertContains(page, "1 passenger")
+        response = self.client.post(reverse("transport:bus_delete", args=[self.bus.pk]), {"plan": "cancel"})
+        self.assertEqual(response.status_code, 409)
+        self.bus.refresh_from_db()
+        self.assertFalse(self.bus.is_retired)
+
+    def test_bus_on_the_road_cannot_go_to_maintenance_or_be_deactivated(self):
+        self.book(self.trip(-1))
+        for changes in ({"status": Bus.Status.MAINTENANCE}, {"is_active": ""}):
+            data = self.edit_data(**changes)
+            if not data["is_active"]:
+                del data["is_active"]
+            response = self.client.post(reverse("transport:bus_edit", args=[self.bus.pk]), data)
+            self.assertContains(response, "is on the road", status_code=409)
+            self.bus.refresh_from_db()
+            self.assertTrue(self.bus.is_active)
+            self.assertNotEqual(self.bus.status, Bus.Status.MAINTENANCE)
+
+    def test_bus_on_the_road_without_passengers_is_not_blocked(self):
+        self.trip(-1)  # left empty
+        response = self.client.post(reverse("transport:bus_delete", args=[self.bus.pk]), follow=True)
+        self.assertContains(response, "retired")
+
+    def test_bus_list_shows_on_the_road(self):
+        self.book(self.trip(-1))
+        self.assertContains(self.client.get(reverse("transport:bus_list")), "On the road")
+
+    # --- upcoming trips ------------------------------------------------------
+    def test_delete_shows_the_choice_then_cancels_refunds_and_emails(self):
+        from django.core import mail
+        upcoming = self.trip(30)
+        booking = self.book(upcoming)
+        page = self.client.get(reverse("transport:bus_delete", args=[self.bus.pk]))
+        self.assertContains(page, "Cancel the trips")
+        self.assertContains(page, "No free standard bus")  # no other bus exists
+        self.client.post(reverse("transport:bus_delete", args=[self.bus.pk]), {"plan": "cancel"})
+        booking.refresh_from_db()
+        upcoming.refresh_from_db()
+        self.bus.refresh_from_db()
+        self.assertEqual(upcoming.status, Schedule.Status.CANCELLED)
+        self.assertEqual(booking.status, self.Booking.Status.CANCELLED)
+        self.assertEqual(booking.payment_status, self.Booking.PaymentStatus.REFUNDED)
+        self.assertEqual([m.to[0] for m in mail.outbox], ["rider-off@example.com"])
+        self.assertTrue(self.bus.is_retired)  # it had trips, so it is kept for the records
+        self.assertNotContains(self.client.get(reverse("transport:bus_list")), '<span class="h5-ref">OFF-001')
+
+    def test_delete_moves_trips_to_a_free_bus_of_the_same_type(self):
+        from django.core import mail
+        free = Bus.objects.create(name_or_plate="OFF-002", bus_type=Bus.BusType.STANDARD, total_seats=44)
+        busy = Bus.objects.create(name_or_plate="OFF-003", bus_type=Bus.BusType.STANDARD, total_seats=40)
+        Bus.objects.create(name_or_plate="OFF-004", bus_type=Bus.BusType.LUXURY, total_seats=40)
+        upcoming = self.trip(30)
+        self.trip(31, bus=busy)  # overlaps
+        booking = self.book(upcoming)
+        page = self.client.get(reverse("transport:bus_delete", args=[self.bus.pk]))
+        self.assertContains(page, "OFF-002")
+        self.assertNotContains(page, "OFF-003")
+        self.assertNotContains(page, "OFF-004")
+        self.client.post(reverse("transport:bus_delete", args=[self.bus.pk]), {"plan": "move", "new_bus": busy.pk})
+        upcoming.refresh_from_db()
+        self.assertEqual(upcoming.bus, self.bus)  # refused: that bus is not free
+        self.client.post(reverse("transport:bus_delete", args=[self.bus.pk]), {"plan": "move", "new_bus": free.pk})
+        upcoming.refresh_from_db()
+        booking.refresh_from_db()
+        self.assertEqual(upcoming.bus, free)
+        self.assertEqual(booking.status, self.Booking.Status.CONFIRMED)
+        self.assertEqual(booking.passengers.get().seat_number, "3A")
+        self.assertIn("new bus", mail.outbox[0].subject.lower())
+        self.assertIn("OFF-001", mail.outbox[0].body)
+
+    def test_maintenance_with_upcoming_trips_asks_first(self):
+        upcoming = self.trip(30)
+        self.book(upcoming)
+        page = self.client.post(reverse("transport:bus_edit", args=[self.bus.pk]),
+                                self.edit_data(status=Bus.Status.MAINTENANCE))
+        self.assertContains(page, "Send OFF-001 to maintenance?")
+        self.bus.refresh_from_db()
+        self.assertNotEqual(self.bus.status, Bus.Status.MAINTENANCE)
+        self.client.post(reverse("transport:bus_edit", args=[self.bus.pk]),
+                         {**self.edit_data(status=Bus.Status.MAINTENANCE), "plan": "cancel"})
+        self.bus.refresh_from_db()
+        upcoming.refresh_from_db()
+        self.assertEqual(self.bus.status, Bus.Status.MAINTENANCE)
+        self.assertEqual(upcoming.status, Schedule.Status.CANCELLED)
+
+    def test_bus_never_used_is_really_deleted(self):
+        self.client.post(reverse("transport:bus_delete", args=[self.bus.pk]))
+        self.assertFalse(Bus.objects.filter(pk=self.bus.pk).exists())
+
+    def test_forfeited_bookings_are_not_refunded(self):
+        upcoming = self.trip(30)
+        gone = self.book(upcoming)
+        gone.status = self.Booking.Status.FORFEITED
+        gone.save()
+        self.client.post(reverse("transport:bus_delete", args=[self.bus.pk]), {"plan": "cancel"})
+        gone.refresh_from_db()
+        self.assertEqual(gone.status, self.Booking.Status.FORFEITED)
+        self.assertEqual(gone.payment_status, self.Booking.PaymentStatus.PAID)

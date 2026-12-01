@@ -25,7 +25,7 @@
       <td>{% if route.is_active %}<span class="h5-status success">Active</span>{% else %}<span class="h5-status">Inactive</span>{% endif %}</td>
       <td class="h5-actions">
         <a href="{% url 'transport:route_edit' route.pk %}">Edit</a>
-        <form method="post" action="{% url 'transport:route_delete' route.pk %}" onsubmit="return confirm('Delete this route?')">{% csrf_token %}<button class="danger" type="submit">Delete</button></form>
+        <form method="post" action="{% url 'transport:route_delete' route.pk %}" data-confirm-title="Delete {{ route.origin }} → {{ route.destination }}?" data-confirm="This removes the route for good. Routes that already have trips can't be deleted – mark them **Inactive** instead." data-confirm-ok="Delete route" data-confirm-cancel="Keep it">{% csrf_token %}<button class="danger" type="submit">Delete</button></form>
       </td>
     </tr>
   {% empty %}
