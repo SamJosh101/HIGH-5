@@ -105,6 +105,10 @@ Remove it again with `Unregister-ScheduledTask -TaskName "HIGH5 complete booking
 
 ---
 
+## Putting it online
+
+To host HIGH 5 for free with real MySQL and working email (a link like `https://yourname.pythonanywhere.com`), follow **[docs/DEPLOY_PYTHONANYWHERE.md](docs/DEPLOY_PYTHONANYWHERE.md)** step by step.
+
 ## Main URLs
 
 | URL | Who | Purpose |

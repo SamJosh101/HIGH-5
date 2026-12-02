@@ -69,6 +69,9 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Completes arrived trips while the site is used, for hosts without an
+    # hourly job (PythonAnywhere free). Off unless AUTO_COMPLETE_TRIPS_MINUTES is set.
+    "config.middleware.AutoCompleteTripsMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -168,6 +171,15 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", True)
     SECURE_HSTS_SECONDS = int(env("DJANGO_HSTS_SECONDS", "0"))
+
+# Hosts that put HTTPS in front of Django (PythonAnywhere, Render...) say so in
+# this header. Only switch it on when the host sets and overwrites it.
+if env_bool("DJANGO_BEHIND_HTTPS_PROXY", False):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+# Minutes between automatic runs of `complete_bookings` while the site is in
+# use (config/middleware.py). 0 = off: run the command on a schedule instead.
+AUTO_COMPLETE_TRIPS_MINUTES = int(env("AUTO_COMPLETE_TRIPS_MINUTES", "0"))
 
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "")
 

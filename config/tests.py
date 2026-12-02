@@ -612,3 +612,58 @@ class EveryEmailIsSentTests(TestCase):
             self.assertEqual(self.trip.status, "CANCELLED")
         self.assertEqual(len(logs.records), 3)
         self.assertFalse(any("@" in r.getMessage() for r in logs.records))
+
+
+class HostingSettingsTests(TestCase):
+    """Settings for hosts like PythonAnywhere (docs/DEPLOY_PYTHONANYWHERE.md)."""
+
+    def arrived_trip(self, origin):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from transport.models import Bus, Route, Schedule
+
+        route = Route.objects.create(origin=origin, destination="Ibadan", distance_km=130,
+                                     duration_estimate=timedelta(hours=2))
+        bus = Bus.objects.create(name_or_plate=f"AUTO-{origin[:3].upper()}", bus_type="STANDARD", total_seats=10)
+        leaves = timezone.localtime() - timedelta(hours=3)
+        return Schedule.objects.create(route=route, bus=bus, fare="6000.00", repeats=False,
+                                       departure_date=leaves.date(),
+                                       departure_time=leaves.time().replace(second=0, microsecond=0))
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+
+    def test_trips_are_not_completed_by_page_visits_unless_switched_on(self):
+        trip = self.arrived_trip("Lagos")
+        self.client.get(reverse("home"))
+        trip.refresh_from_db()
+        self.assertEqual(trip.status, "SCHEDULED")
+
+    def test_page_visits_complete_arrived_trips_once_per_period(self):
+        from django.test import override_settings
+
+        first = self.arrived_trip("Lagos")
+        with override_settings(AUTO_COMPLETE_TRIPS_MINUTES=10):
+            self.client.get(reverse("home"))
+            first.refresh_from_db()
+            self.assertEqual(first.status, "COMPLETED")
+            second = self.arrived_trip("Abeokuta")
+            self.client.get(reverse("home"))  # same 10 minutes: not run again
+            second.refresh_from_db()
+            self.assertEqual(second.status, "SCHEDULED")
+
+    def test_a_failing_run_does_not_break_the_page(self):
+        from unittest import mock
+
+        from django.test import override_settings
+
+        with override_settings(AUTO_COMPLETE_TRIPS_MINUTES=10), \
+                mock.patch("config.middleware.call_command", side_effect=RuntimeError("boom")), \
+                self.assertLogs("config.middleware", level="ERROR"):
+            self.assertEqual(self.client.get(reverse("home")).status_code, 200)
+
+    def test_https_proxy_header_is_only_trusted_when_switched_on(self):
+        self.assertIsNone(getattr(settings, "SECURE_PROXY_SSL_HEADER", None))
