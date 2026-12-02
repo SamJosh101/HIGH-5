@@ -15,7 +15,9 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Load variables from .env into os.environ (real environment variables win).
-load_dotenv(BASE_DIR / ".env")
+# HIGH5_ENV_FILE picks another file, e.g. .env.tidb to run migrate against the
+# hosted database from this PC (docs/DEPLOY_RENDER_TIDB.md).
+load_dotenv(BASE_DIR / os.environ.get("HIGH5_ENV_FILE", ".env"))
 
 
 def env(name, default=None, required=False):
@@ -41,6 +43,10 @@ def env_list(name, default=""):
 SECRET_KEY = env("DJANGO_SECRET_KEY", required=True)
 DEBUG = env_bool("DJANGO_DEBUG", False)
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+# Render tells the app its own address (e.g. high5.onrender.com).
+RENDER_EXTERNAL_HOSTNAME = env("RENDER_EXTERNAL_HOSTNAME", "")
+if RENDER_EXTERNAL_HOSTNAME:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
 
 # ------------------------------------------------------------------
 # Applications
@@ -63,6 +69,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Serves the collected CSS/JS/images when hosted (no separate web server).
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -126,6 +134,12 @@ if DB_ENGINE == "mysql":
             },
         }
     }
+    # Hosted databases (TiDB Cloud, Aiven...) need an encrypted connection.
+    # DB_SSL_CA = path to the certificate bundle, e.g.
+    # /etc/ssl/certs/ca-certificates.crt on Render (Linux), or the .pem file
+    # TiDB Cloud offers for download on Windows.
+    if env("DB_SSL_CA", ""):
+        DATABASES["default"]["OPTIONS"]["ssl"] = {"ca": env("DB_SSL_CA")}
 elif DB_ENGINE == "sqlite":
     DATABASES = {
         "default": {
@@ -182,6 +196,8 @@ if env_bool("DJANGO_BEHIND_HTTPS_PROXY", False):
 AUTO_COMPLETE_TRIPS_MINUTES = int(env("AUTO_COMPLETE_TRIPS_MINUTES", "0"))
 
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "")
+if RENDER_EXTERNAL_HOSTNAME:
+    CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_EXTERNAL_HOSTNAME}")
 
 # ------------------------------------------------------------------
 # Email – SMTP is the default backend for verification and password resets.
@@ -197,6 +213,9 @@ EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
 EMAIL_TIMEOUT = int(env("EMAIL_TIMEOUT", "10"))
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "HIGH 5 <no-reply@example.com>")
+# Brevo email API key, for hosts that block SMTP (Render free plan). Used when
+# EMAIL_BACKEND=config.email_backends.BrevoEmailBackend. Keep it in .env / the host only.
+BREVO_API_KEY = env("BREVO_API_KEY", "")
 
 if EMAIL_USE_TLS and EMAIL_USE_SSL:
     raise ImproperlyConfigured("EMAIL_USE_TLS and EMAIL_USE_SSL cannot both be enabled.")

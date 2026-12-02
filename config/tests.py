@@ -667,3 +667,87 @@ class HostingSettingsTests(TestCase):
 
     def test_https_proxy_header_is_only_trusted_when_switched_on(self):
         self.assertIsNone(getattr(settings, "SECURE_PROXY_SSL_HEADER", None))
+
+
+class BrevoEmailBackendTests(TestCase):
+    """config/email_backends.py: email over Brevo's web API (Render blocks SMTP).
+    Brevo itself is replaced by a fake here: nothing is really sent."""
+
+    def send(self, **settings_overrides):
+        from unittest import mock
+
+        from django.core.mail import EmailMultiAlternatives, get_connection
+        from django.test import override_settings
+
+        class FakeResponse:
+            status = 201
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        options = {"EMAIL_BACKEND": "config.email_backends.BrevoEmailBackend",
+                   "BREVO_API_KEY": "test-key-not-real", "DEFAULT_FROM_EMAIL": "HIGH 5 <tickets@example.com>",
+                   **settings_overrides}
+        with override_settings(**options), \
+                mock.patch("config.email_backends.urllib.request.urlopen", return_value=FakeResponse()) as urlopen:
+            message = EmailMultiAlternatives("Your code", "Code: 123456", None, ["Ada <ada@example.com>"],
+                                             connection=get_connection())
+            message.attach_alternative("<p>Code: <b>123456</b></p>", "text/html")
+            sent = message.send()
+        return sent, urlopen
+
+    def test_email_is_posted_to_brevo_with_text_and_html(self):
+        import json
+
+        sent, urlopen = self.send()
+        self.assertEqual(sent, 1)
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.brevo.com/v3/smtp/email")
+        self.assertEqual(request.get_header("Api-key"), "test-key-not-real")
+        body = json.loads(request.data)
+        self.assertEqual(body["sender"], {"email": "tickets@example.com", "name": "HIGH 5"})
+        self.assertEqual(body["to"], [{"email": "ada@example.com", "name": "Ada"}])
+        self.assertEqual(body["subject"], "Your code")
+        self.assertEqual(body["textContent"], "Code: 123456")
+        self.assertEqual(body["htmlContent"], "<p>Code: <b>123456</b></p>")
+
+    def test_a_refusal_raises_so_the_page_can_say_it_was_not_sent(self):
+        import io
+        import urllib.error
+        from unittest import mock
+
+        refused = urllib.error.HTTPError("https://api.brevo.com/v3/smtp/email", 401, "Unauthorized", {},
+                                         io.BytesIO(b'{"message":"Key not found"}'))
+        with mock.patch("config.email_backends.urllib.request.urlopen", side_effect=refused):
+            with self.assertRaisesMessage(OSError, "Brevo refused the email (401)"):
+                self.send_without_patch()
+
+    def send_without_patch(self):
+        from django.core.mail import EmailMessage, get_connection
+        from django.test import override_settings
+
+        with override_settings(EMAIL_BACKEND="config.email_backends.BrevoEmailBackend", BREVO_API_KEY="k"):
+            EmailMessage("s", "b", "x@example.com", ["y@example.com"], connection=get_connection()).send()
+
+    def test_missing_key_is_reported(self):
+        from django.core.exceptions import ImproperlyConfigured
+
+        with self.assertRaises(ImproperlyConfigured):
+            self.send(BREVO_API_KEY="")
+
+    def test_sign_up_code_goes_through_brevo_and_a_failure_does_not_break_sign_up(self):
+        from unittest import mock
+
+        from django.test import override_settings
+
+        with override_settings(EMAIL_BACKEND="config.email_backends.BrevoEmailBackend", BREVO_API_KEY="k"), \
+                mock.patch("config.email_backends.urllib.request.urlopen", side_effect=OSError("offline")), \
+                self.assertLogs(level="ERROR"):
+            response = self.client.post(reverse("accounts:register"), {
+                "full_name": "Brevo Rider", "email": "brevo-rider@example.com", "phone": "",
+                "password1": PASSWORD, "password2": PASSWORD})
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(get_user_model().objects.filter(email="brevo-rider@example.com").exists())

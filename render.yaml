@@ -1,0 +1,47 @@
+# Render Blueprint for HIGH 5 (docs/DEPLOY_RENDER_TIDB.md).
+# Values marked "sync: false" are secrets: Render asks for them when you create
+# the service, and they are stored only on Render, never in this repository.
+services:
+  - type: web
+    name: high5
+    runtime: docker
+    plan: free
+    region: frankfurt   # closest Render region to Nigeria; pick the same area for TiDB
+    autoDeploy: true
+    envVars:
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DJANGO_DEBUG
+        value: "False"
+      - key: DJANGO_BEHIND_HTTPS_PROXY
+        value: "True"
+      - key: AUTO_COMPLETE_TRIPS_MINUTES
+        value: "10"
+      - key: DB_ENGINE
+        value: mysql
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_NAME
+        value: high5_db
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSL_CA
+        value: /etc/ssl/certs/ca-certificates.crt
+      - key: EMAIL_BACKEND
+        value: config.email_backends.BrevoEmailBackend
+      - key: BREVO_API_KEY
+        sync: false
+      - key: DEFAULT_FROM_EMAIL
+        sync: false
+      - key: TIME_ZONE
+        value: Africa/Lagos
+      - key: BOOKING_CANCELLATION_CUTOFF_HOURS
+        value: "5"
+      - key: CURRENCY_SYMBOL
+        value: "₦"
+      - key: ASSET_VERSION
+        value: "1"

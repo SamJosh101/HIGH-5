@@ -107,7 +107,7 @@ Remove it again with `Unregister-ScheduledTask -TaskName "HIGH5 complete booking
 
 ## Putting it online
 
-To host HIGH 5 for free with real MySQL and working email (a link like `https://yourname.pythonanywhere.com`), follow **[docs/DEPLOY_PYTHONANYWHERE.md](docs/DEPLOY_PYTHONANYWHERE.md)** step by step.
+To host HIGH 5 for free (a link like `https://high5.onrender.com`), follow **[docs/DEPLOY_RENDER_TIDB.md](docs/DEPLOY_RENDER_TIDB.md)**: Render runs the site, TiDB Cloud (MySQL-compatible) holds the data and Brevo sends the emails. [docs/DEPLOY_PYTHONANYWHERE.md](docs/DEPLOY_PYTHONANYWHERE.md) covers PythonAnywhere's paid plan.
 
 ## Main URLs
 

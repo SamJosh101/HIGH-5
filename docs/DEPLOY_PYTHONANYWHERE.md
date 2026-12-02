@@ -1,4 +1,9 @@
-# Hosting HIGH 5 on PythonAnywhere (free plan)
+# Hosting HIGH 5 on PythonAnywhere
+
+> **Out of date for new free accounts.** PythonAnywhere free accounts created on or after
+> 15 January 2026 have **no MySQL and no scheduled tasks**, and free web apps expire after
+> **1 month** (not 3). This guide only works on the paid Developer plan (about $10/month) or
+> an older free account. For free hosting use **[DEPLOY_RENDER_TIDB.md](DEPLOY_RENDER_TIDB.md)**.
 
 This guide puts HIGH 5 online at **`https://yourname.pythonanywhere.com`**, a link you can
 give your teacher. It uses PythonAnywhere's free *Beginner* plan, which has:

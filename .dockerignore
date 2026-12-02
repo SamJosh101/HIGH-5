@@ -1,0 +1,16 @@
+# Never copied into the Render image
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+*.sqlite3
+__pycache__/
+*.py[cod]
+staticfiles/
+media/*
+docs/learning-guide/
+.git/
+.vscode/
+.idea/
+.claude/

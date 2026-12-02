@@ -2,3 +2,5 @@ Django>=5.2,<5.3
 mysqlclient>=2.2
 python-dotenv>=1.0
 djangorestframework>=3.16,<3.19
+whitenoise>=6.9,<7          # serves CSS/JS when hosted (Render)
+gunicorn>=23; sys_platform != "win32"   # web server on Render (Linux only)

@@ -33,3 +33,6 @@ Thumbs.db
 
 # Local AI-assistant / preview settings
 .claude/
+
+# Database certificates downloaded for hosting (TiDB Cloud)
+*.pem
