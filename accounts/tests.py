@@ -412,12 +412,19 @@ class NigerianPhoneTests(TestCase):
             with self.subTest(typed=typed), self.assertRaises(ValidationError):
                 normalize_phone(typed)
 
-    def test_profile_starts_with_234_and_saves_the_clean_number(self):
+    def test_profile_has_a_fixed_234_tag_and_saves_the_clean_number(self):
         user = User.objects.create_user(email="phone@example.com", password="Strongpass123",
                                         full_name="Phone Person", email_verified=True)
         self.client.force_login(user)
         page = self.client.get(reverse("accounts:profile"))
-        self.assertContains(page, 'value="+234 "')
+        self.assertContains(page, '<span class="h5-phone-pre" aria-hidden="true">')
+        self.assertContains(page, 'placeholder="803 123 4567"')
+        self.assertNotContains(page, 'value="+234')  # +234 is not inside the box any more
+        # only the 10 digits are typed after the tag
+        self.client.post(reverse("accounts:profile"), {"full_name": "Phone Person", "phone": "812 345 6789"})
+        user.refresh_from_db()
+        self.assertEqual(user.phone, "+2348123456789")
+        self.assertContains(self.client.get(reverse("accounts:profile")), 'value="812 345 6789"')
         self.client.post(reverse("accounts:profile"), {"full_name": "Phone Person", "phone": "0812 345 6789"})
         user.refresh_from_db()
         self.assertEqual(user.phone, "+2348123456789")

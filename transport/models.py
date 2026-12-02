@@ -2,7 +2,7 @@
 from datetime import datetime
 
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -115,6 +115,24 @@ class Schedule(models.Model):
         default=Status.SCHEDULED,
         db_index=True,
     )
+    # Repeating trips (transport/repeat.py, decided with Sam, Dec 2026): when this
+    # trip is completed, the same bus makes the return trip after `rest_days`
+    # days off. Every trip repeats unless the admin switches it off.
+    repeats = models.BooleanField(
+        "Repeat this trip", default=True,
+        help_text="When this trip is completed, the bus makes the return trip after its rest.",
+    )
+    rest_days = models.PositiveSmallIntegerField(
+        "Rest before the next trip", default=1,
+        validators=[MinValueValidator(0), MaxValueValidator(7)],
+        help_text="Whole days off between arriving and the next trip (0–7).",
+    )
+    repeated_from = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.SET_NULL, related_name="next_trip",
+        help_text="The completed trip this one was made from automatically.",
+    )
+    # Why a completed trip did not repeat (shown on the Completed tab); empty otherwise.
+    repeat_note = models.CharField(max_length=200, blank=True, default="")
 
     class Meta:
         ordering = ["departure_date", "departure_time"]

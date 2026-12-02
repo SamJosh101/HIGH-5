@@ -29,7 +29,6 @@ from accounts.permissions import passenger_required
 from .emails import send_ticket_email
 from .models import Booking
 from .search_services import (
-    LOOKAHEAD_DAYS,
     all_upcoming_trips,
     alternative_trips,
     city_choices,
@@ -96,7 +95,6 @@ def trip_search(request):
             "passenger_count": min(passenger_count, 10),
             "origins": origins,
             "destinations": destinations,
-            "lookahead_days": LOOKAHEAD_DAYS,
             "today": timezone.localdate(),
             "tomorrow": timezone.localdate() + timedelta(days=1),
         })
@@ -108,7 +106,6 @@ def trip_search(request):
         "passenger_count": passenger_count,
         "trips": [],
         "trip": None,
-        "lookahead_days": LOOKAHEAD_DAYS,
         # city dropdowns of the search bar (partials/search_bar.html)
         "search_cities": city_choices(),
         "route_pairs": route_pairs(),

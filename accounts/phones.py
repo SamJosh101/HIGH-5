@@ -15,7 +15,7 @@ import re
 from django.core.exceptions import ValidationError
 
 COUNTRY_CODE = "+234"
-PHONE_MESSAGE = "Enter a Nigerian mobile number, e.g. 0803 123 4567 or +234 803 123 4567."
+PHONE_MESSAGE = "Enter a Nigerian mobile number: 10 digits starting with 7, 8 or 9 (e.g. 803 123 4567)."
 _LOCAL = re.compile(r"^[789][01]\d{8}$")  # the 10 digits after +234
 
 
@@ -38,3 +38,13 @@ def normalize_phone(raw):
 def phone_is_blank(raw):
     """True for an empty field, or one holding only the +234 we pre-fill."""
     return re.sub(r"[\s\-().+]", "", str(raw or "")) in ("", "234")
+
+
+def local_display(value):
+    """"+2348031234567" -> "803 123 4567", for the box after the fixed +234
+    tag. Anything that isn't a valid number is shown as typed."""
+    try:
+        digits = normalize_phone(value)[len(COUNTRY_CODE):]
+    except ValidationError:
+        return value or ""
+    return f"{digits[:3]} {digits[3:6]} {digits[6:]}"

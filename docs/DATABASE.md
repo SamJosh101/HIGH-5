@@ -102,6 +102,10 @@ A route has **no intermediate stops** in the SRS (FR-08, §5.1). Pages show depa
 | departure_time | TimeField | |
 | fare | DecimalField(10,2) | `MinValueValidator(0)`. One base fare per schedule (FR-15) – there are **no fare classes** to choose between on the same trip |
 | status | CharField + choices | `SCHEDULED` / `CANCELLED` / `COMPLETED` (default `SCHEDULED`) |
+| repeats | BooleanField | *(added, migration 0004)* default True. When the trip is completed, the same bus makes the return trip (see `transport/repeat.py`) |
+| rest_days | PositiveSmallIntegerField | *(0004)* default 1, 0–7. Whole days off between arriving and the return trip: next day = arrival day + rest days + 1, same time of day |
+| repeated_from | OneToOne → `Schedule` | *(0004)* `null`, `SET_NULL`, `related_name="next_trip"`. The completed trip this one was made from; a trip gets at most one next trip |
+| repeat_note | CharField(200) | *(0004)* blank. Why a completed trip did not repeat (bus in maintenance, inactive, retired, busy, or the return route switched off) |
 
 * `UniqueConstraint(fields=["bus", "departure_date", "departure_time"])` – a bus cannot be scheduled twice at the same moment.
 * `Index(fields=["departure_date", "status"])` for search.

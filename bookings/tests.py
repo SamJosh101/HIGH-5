@@ -243,6 +243,10 @@ class AutomaticBookingCompletionTests(TestCase):
         bus = self.schedule.bus
         bus.status = Bus.Status.ASSIGNED
         bus.save()
+        # A one-off trip: a repeating one gets its return trip, which keeps the
+        # bus Assigned (transport.tests.RepeatTripTests).
+        self.schedule.repeats = False
+        self.schedule.save()
 
         output = self.run_completion_command()
 
@@ -549,9 +553,9 @@ class AllTripsAndSuggestionsTests(TestCase):
         later = self.trip(self.lagos_abuja, 3)
         sooner = self.trip(self.ph_enugu, 1, hour=14)
         self.trip(self.lagos_kaduna, 2, status=Schedule.Status.CANCELLED)
-        self.trip(self.lagos_kaduna, 20)  # beyond the 14 days shown
+        far = self.trip(self.lagos_kaduna, 40)  # far ahead is still shown (no 14-day limit any more)
         response = self.all_trips()
-        self.assertEqual([t["schedule_id"] for t in response.context["all_trips"]], [sooner.pk, later.pk])
+        self.assertEqual([t["schedule_id"] for t in response.context["all_trips"]], [sooner.pk, later.pk, far.pk])
         self.assertContains(response, "Port Harcourt → Enugu")
         self.assertContains(response, "₦25,000")
         self.assertContains(response, f"schedule_id={later.pk}")

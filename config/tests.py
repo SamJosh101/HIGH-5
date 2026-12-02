@@ -360,3 +360,255 @@ class DatabaseTests(TestCase):
         if connection.vendor != "mysql":
             self.skipTest("Running on temporary SQLite - MySQL version not checked.")
         self.assertGreaterEqual(connection.mysql_version[0], 8)
+
+
+class BrokenMailBackend:
+    """Stands in for a mail server that refuses every message (wrong SMTP
+    settings, no internet). Used by EveryEmailIsSentTests."""
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def send_messages(self, messages):
+        raise OSError("mail server unreachable (test)")
+
+
+User = get_user_model()
+
+
+class EveryEmailIsSentTests(TestCase):
+    """Every email HIGH 5 sends, started from the real page that sends it.
+    Each one goes to the right people, comes from DEFAULT_FROM_EMAIL, has a
+    plain-text body and (except Django's password reset) an HTML version, and
+    its links are full addresses. Emails sent from the app:
+      accounts: sign-up code, password reset
+      bookings: ticket (after booking, "Email it again", after changing trip)
+      transport (admin): trip cancelled, trip moved to a new time, new bus
+    """
+
+    def setUp(self):
+        from datetime import time, timedelta
+
+        from django.utils import timezone
+
+        from bookings.models import Booking
+        from transport.models import Bus, Route, Schedule
+
+        self.Booking, self.Bus, self.Schedule = Booking, Bus, Schedule
+        self.admin = User.objects.create_user(email="ops-mail@example.com", password=PASSWORD,
+                                              full_name="Ops Mail", role=User.Role.ADMIN)
+        self.ada = User.objects.create_user(email="ada-mail@example.com", password=PASSWORD,
+                                            full_name="Ada Okafor", email_verified=True)
+        self.route = Route.objects.create(origin="Lagos", destination="Ibadan", distance_km=130,
+                                          duration_estimate=timedelta(hours=2))
+        self.bus = Bus.objects.create(name_or_plate="MAIL-001", bus_type=Bus.BusType.STANDARD, total_seats=20)
+        self.trip = Schedule.objects.create(route=self.route, bus=self.bus, fare="6000.00",
+                                            departure_date=timezone.localdate() + timedelta(days=3),
+                                            departure_time=time(7, 0))
+
+    # --- helpers -------------------------------------------------------------
+    def booking(self, schedule=None, traveller_email="tunde-mail@example.com"):
+        """A paid booking by Ada for herself and Tunde (who gave an email)."""
+        booking = self.Booking.objects.create(passenger=self.ada, schedule=schedule or self.trip, seats_booked=2,
+                                              total_amount="12000.00",
+                                              payment_status=self.Booking.PaymentStatus.PAID)
+        booking.passengers.create(full_name="Ada Okafor", phone="+2348031110001", seat_number="1A")
+        booking.passengers.create(full_name="Tunde Bello", phone="+2348031110002", email=traveller_email,
+                                  seat_number="1B")
+        return booking
+
+    def assertWellFormed(self, message, html=True):
+        self.assertEqual(message.from_email, settings.DEFAULT_FROM_EMAIL)
+        self.assertTrue(message.subject.strip())
+        self.assertNotIn("\n", message.subject)
+        self.assertTrue(message.body.strip())
+        self.assertNotIn("{{", message.body)  # no template tag left unfilled
+        if html:
+            self.assertEqual(len(message.alternatives), 1)
+            body, kind = message.alternatives[0]
+            self.assertEqual(kind, "text/html")
+            self.assertNotIn("{{", body)
+        for link in re.findall(r'href="([^"]+)"', message.alternatives[0][0] if html else ""):
+            self.assertTrue(link.startswith(("http://", "https://", "mailto:")), link)
+
+    def recipients(self):
+        return sorted(address for m in mail.outbox for address in m.to)
+
+    def admin_edit_bus(self, **changes):
+        data = {"name_or_plate": self.bus.name_or_plate, "bus_type": self.bus.bus_type,
+                "total_seats": self.bus.total_seats, "status": self.bus.status, "is_active": "on", **changes}
+        data = {k: v for k, v in data.items() if v is not None}
+        self.client.force_login(self.admin)
+        return self.client.post(reverse("transport:bus_edit", args=[self.bus.pk]), data, follow=True)
+
+    def admin_edit_trip(self, **changes):
+        data = {"route": self.trip.route_id, "bus": self.trip.bus_id, "fare": "6000.00",
+                "departure_date": self.trip.departure_date.isoformat(), "departure_time": "07:00",
+                "status": "SCHEDULED", **changes}
+        self.client.force_login(self.admin)
+        return self.client.post(reverse("transport:schedule_edit", args=[self.trip.pk]), data, follow=True)
+
+    # --- accounts --------------------------------------------------------------
+    def test_sign_up_sends_the_code(self):
+        self.client.post(reverse("accounts:register"), {
+            "full_name": "New Rider", "email": "new-mail@example.com", "phone": "803 123 4567",
+            "password1": PASSWORD, "password2": PASSWORD})
+        self.assertEqual(self.recipients(), ["new-mail@example.com"])
+        message = mail.outbox[0]
+        self.assertWellFormed(message)
+        code = re.search(r"\b(\d{6})\b", message.body).group(1)
+        self.assertIn(code, message.alternatives[0][0])
+        # the emailed code really verifies the account
+        self.client.post(reverse("accounts:verify_email"), {"code": code})
+        self.assertTrue(User.objects.get(email="new-mail@example.com").email_verified)
+
+    def test_password_reset_link_works(self):
+        self.client.post(reverse("accounts:password_reset"), {"email": "ada-mail@example.com"})
+        self.assertEqual(self.recipients(), ["ada-mail@example.com"])
+        message = mail.outbox[0]
+        self.assertWellFormed(message, html=False)
+        link = re.search(r"https?://\S+/accounts/password/reset/\S+/", message.body).group(0)
+        page = self.client.get(link, follow=True)
+        set_url = page.redirect_chain[-1][0] if page.redirect_chain else link
+        self.client.post(set_url, {"new_password1": "An0ther-Str0ng-pass", "new_password2": "An0ther-Str0ng-pass"})
+        self.ada.refresh_from_db()
+        self.assertTrue(self.ada.check_password("An0ther-Str0ng-pass"))
+
+    # --- tickets -------------------------------------------------------------
+    def test_booking_emails_the_ticket(self):
+        self.client.force_login(self.ada)
+        response = self.client.post(reverse("bookings:booking-create"), {
+            "schedule_id": self.trip.pk, "passengers": [
+                {"full_name": "Ada Okafor", "phone": "+2348031110001", "seat": "1A"},
+                {"full_name": "Tunde Bello", "phone": "+2348031110002", "email": "tunde-mail@example.com",
+                 "seat": "1B"},
+                {"full_name": "No Email", "phone": "+2348031110003", "seat": "1C"}]},
+            content_type="application/json")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(self.recipients(), ["ada-mail@example.com", "tunde-mail@example.com"])
+        ref = self.Booking.objects.get().booking_ref
+        for message in mail.outbox:
+            self.assertWellFormed(message)
+            self.assertIn(ref, message.subject)
+
+    def test_email_it_again_sends_the_ticket_to_the_booker(self):
+        booking = self.booking()
+        self.client.force_login(self.ada)
+        self.client.post(reverse("bookings:ticket-email", args=[booking.booking_ref]))
+        self.assertEqual(self.recipients(), ["ada-mail@example.com"])
+        self.assertWellFormed(mail.outbox[0])
+        self.assertIn(booking.booking_ref, mail.outbox[0].subject)
+
+    def test_changing_trip_emails_the_new_ticket(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        leaves = timezone.localtime() + timedelta(hours=3)  # inside the last 5 hours: change with fee
+        soon = self.Schedule.objects.create(route=self.route, bus=self.bus, fare="6000.00",
+                                            departure_date=leaves.date(),
+                                            departure_time=leaves.time().replace(second=0, microsecond=0))
+        booking = self.booking(schedule=soon)
+        self.client.force_login(self.ada)
+        self.client.post(reverse("bookings:change-trip", args=[booking.booking_ref]),
+                         {"schedule": self.trip.pk, "seat": ["4A", "4B"]})
+        booking.refresh_from_db()
+        self.assertEqual(booking.schedule, self.trip)
+        self.assertEqual(self.recipients(), ["ada-mail@example.com", "tunde-mail@example.com"])
+        for message in mail.outbox:
+            self.assertWellFormed(message)
+            self.assertIn("4A", message.body)
+
+    # --- admin changes to a trip or bus ----------------------------------------
+    def test_cancel_button_emails_everyone(self):
+        booking = self.booking()
+        self.client.force_login(self.admin)
+        self.client.post(reverse("transport:schedule_cancel", args=[self.trip.pk]))
+        self.assertEqual(self.recipients(), ["ada-mail@example.com", "tunde-mail@example.com"])
+        for message in mail.outbox:
+            self.assertWellFormed(message)
+            self.assertTrue(message.subject.startswith("Trip cancelled"))
+            self.assertIn(booking.booking_ref, message.subject)
+
+    def test_setting_a_trip_to_cancelled_emails_everyone(self):
+        self.booking()
+        self.admin_edit_trip(status="CANCELLED")
+        self.assertEqual(self.recipients(), ["ada-mail@example.com", "tunde-mail@example.com"])
+        self.assertTrue(all(m.subject.startswith("Trip cancelled") for m in mail.outbox))
+
+    def test_new_time_emails_everyone(self):
+        self.booking()
+        self.admin_edit_trip(departure_time="09:30")
+        self.assertEqual(self.recipients(), ["ada-mail@example.com", "tunde-mail@example.com"])
+        for message in mail.outbox:
+            self.assertWellFormed(message)
+            self.assertTrue(message.subject.startswith("New time for your trip"))
+            self.assertIn("9:30 AM", message.body)
+
+    def test_bus_to_maintenance_cancelling_its_trips_emails_everyone(self):
+        self.booking()
+        self.admin_edit_bus(status=self.Bus.Status.MAINTENANCE, plan="cancel")
+        self.assertEqual(self.recipients(), ["ada-mail@example.com", "tunde-mail@example.com"])
+        self.assertTrue(all(m.subject.startswith("Trip cancelled") for m in mail.outbox))
+
+    def test_bus_deactivated_moving_its_trips_emails_the_new_bus(self):
+        spare = self.Bus.objects.create(name_or_plate="MAIL-002", bus_type=self.Bus.BusType.STANDARD,
+                                        total_seats=20)
+        self.booking()
+        self.admin_edit_bus(is_active=None, plan="move", new_bus=spare.pk)
+        self.trip.refresh_from_db()
+        self.assertEqual(self.trip.bus, spare)
+        self.assertEqual(self.recipients(), ["ada-mail@example.com", "tunde-mail@example.com"])
+        for message in mail.outbox:
+            self.assertWellFormed(message)
+            self.assertTrue(message.subject.startswith("New bus for your trip"))
+            self.assertIn("MAIL-002", message.body)
+            self.assertIn("MAIL-001", message.body)
+
+    def test_bus_deleted_moving_or_cancelling_its_trips_emails_everyone(self):
+        spare = self.Bus.objects.create(name_or_plate="MAIL-002", bus_type=self.Bus.BusType.STANDARD,
+                                        total_seats=20)
+        self.booking()
+        self.client.force_login(self.admin)
+        self.client.post(reverse("transport:bus_delete", args=[self.bus.pk]), {"plan": "move", "new_bus": spare.pk})
+        self.assertEqual(len(mail.outbox), 2)
+        self.assertTrue(all(m.subject.startswith("New bus for your trip") for m in mail.outbox))
+        mail.outbox.clear()
+        self.bus = spare
+        self.client.post(reverse("transport:bus_delete", args=[spare.pk]), {"plan": "cancel"})
+        self.assertEqual(self.recipients(), ["ada-mail@example.com", "tunde-mail@example.com"])
+        self.assertTrue(all(m.subject.startswith("Trip cancelled") for m in mail.outbox))
+
+    def test_same_address_on_booker_and_traveller_gets_one_email(self):
+        self.booking(traveller_email="ADA-mail@example.com")
+        self.client.force_login(self.admin)
+        self.client.post(reverse("transport:schedule_cancel", args=[self.trip.pk]))
+        self.assertEqual(self.recipients(), ["ada-mail@example.com"])
+
+    # --- a mail server that is down never breaks a page --------------------------
+    def test_a_broken_mail_server_does_not_break_anything(self):
+        from django.test import override_settings
+
+        # the failures are logged (no addresses or passwords), not shown as an error page
+        with override_settings(EMAIL_BACKEND="config.tests.BrokenMailBackend"), self.assertLogs(level="ERROR") as logs:
+            response = self.client.post(reverse("accounts:register"), {
+                "full_name": "New Rider", "email": "down-mail@example.com", "phone": "",
+                "password1": PASSWORD, "password2": PASSWORD})
+            self.assertEqual(response.status_code, 302)
+            self.assertTrue(User.objects.filter(email="down-mail@example.com").exists())
+
+            self.client.force_login(self.ada)
+            response = self.client.post(reverse("bookings:booking-create"), {
+                "schedule_id": self.trip.pk,
+                "passengers": [{"full_name": "Ada Okafor", "phone": "+2348031110001", "seat": "2A"}]},
+                content_type="application/json")
+            self.assertEqual(response.status_code, 201)
+            self.assertEqual(response.json()["emailed_to"], [])
+
+            self.client.force_login(self.admin)
+            response = self.client.post(reverse("transport:schedule_cancel", args=[self.trip.pk]), follow=True)
+            self.assertContains(response, "could not be sent")
+            self.trip.refresh_from_db()
+            self.assertEqual(self.trip.status, "CANCELLED")
+        self.assertEqual(len(logs.records), 3)
+        self.assertFalse(any("@" in r.getMessage() for r in logs.records))

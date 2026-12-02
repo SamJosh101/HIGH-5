@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HIGH 5 – fixed +234 phone prefix (concept)</title>
+<style>
+  body { margin: 0; background: #07090d; font-family: "Segoe UI", system-ui, sans-serif; color: #f2f4f8; }
+  .wrap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; padding: 36px; }
+  .label { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #8b93a3; margin: 0 0 4px; }
+  .sub { font-size: 13px; color: #c9ced8; margin: 0 0 14px; min-height: 36px; line-height: 1.4; }
+  .card { border-radius: 20px; border: 1px solid rgba(255,255,255,.08); background: #0b0e14; padding: 26px 24px; }
+  .flabel { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #c9ced8; margin: 0 0 10px; }
+  .field { display: flex; align-items: stretch; height: 58px; border-radius: 16px; background: #0b0e14; border: 1px solid rgba(255,255,255,.1); overflow: hidden; }
+  .field.focus { border-color: rgba(120,150,255,.7); box-shadow: 0 0 0 4px rgba(47,107,255,.16); }
+  .field.bad { border-color: #ff6b6b; }
+  .pre { display: flex; align-items: center; gap: 8px; padding: 0 14px 0 16px; background: #151922; border-right: 1px solid rgba(255,255,255,.1); color: #fff; font-weight: 600; font-size: 17px; user-select: none; }
+  .flag { display: inline-grid; grid-template-columns: 1fr 1fr 1fr; width: 22px; height: 15px; border-radius: 3px; overflow: hidden; }
+  .flag i:nth-child(1), .flag i:nth-child(3) { background: #008751; } .flag i:nth-child(2) { background: #fff; }
+  .num { flex: 1; display: flex; align-items: center; padding: 0 16px; font-size: 18px; color: #fff; letter-spacing: .02em; }
+  .num.ph { color: #5d6575; }
+  .caret { display: inline-block; width: 2px; height: 22px; background: #9fb8ff; margin-left: 2px; }
+  .hint { font-size: 14px; color: #c9ced8; margin: 10px 0 0; }
+  .hint.bad { color: #ff9b9b; }
+  .small { font-size: 12.5px; color: #8b93a3; margin: 18px 0 0; line-height: 1.5; }
+  code { background: #151922; padding: 1px 6px; border-radius: 6px; color: #dfe4ee; }
+  .notes { grid-column: 1 / -1; color: #c9ced8; font-size: 14px; line-height: 1.7; margin: 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <p class="label">1 · Empty</p>
+    <p class="sub">“+234” is a fixed tag. It can't be selected, deleted or typed over.</p>
+    <div class="card">
+      <p class="flabel">Phone number</p>
+      <div class="field"><span class="pre"><span class="flag"><i></i><i></i><i></i></span>+234</span><span class="num ph">803 123 4567</span></div>
+      <p class="hint">Nigerian mobile number – type the 10 digits after +234.</p>
+    </div>
+  </div>
+  <div>
+    <p class="label">2 · Typing</p>
+    <p class="sub">Digits only, spaced as you type, never more than 10.</p>
+    <div class="card">
+      <p class="flabel">Phone number</p>
+      <div class="field focus"><span class="pre"><span class="flag"><i></i><i></i><i></i></span>+234</span><span class="num">803 123 4567<span class="caret"></span></span></div>
+      <p class="hint">Nigerian mobile number – type the 10 digits after +234.</p>
+      <p class="small">Pasting <code>08031234567</code> or <code>+234 803 123 4567</code> becomes <code>803 123 4567</code> automatically.</p>
+    </div>
+  </div>
+  <div>
+    <p class="label">3 · Not a real number</p>
+    <p class="sub">Checked when leaving the field and again on the server.</p>
+    <div class="card">
+      <p class="flabel">Phone number</p>
+      <div class="field bad"><span class="pre"><span class="flag"><i></i><i></i><i></i></span>+234</span><span class="num">123 456</span></div>
+      <p class="hint bad">Enter a Nigerian mobile number: 10 digits starting with 7, 8 or 9 (e.g. 803 123 4567).</p>
+    </div>
+  </div>
+  <ul class="notes">
+    <li>Same field on Sign up, Profile and every traveller on the booking form. Saved exactly as today: <code>+2348031234567</code>.</li>
+    <li>Optional phone fields stay optional: leaving the digits empty saves no number.</li>
+    <li>Without JavaScript the box still works; the server keeps accepting <code>0803…</code>, <code>803…</code> and <code>+234…</code> and rejects anything else.</li>
+  </ul>
+</div>
+</body>
+</html>

@@ -404,3 +404,204 @@ class BusOffRoadTests(TestCase):
         gone.refresh_from_db()
         self.assertEqual(gone.status, self.Booking.Status.FORFEITED)
         self.assertEqual(gone.payment_status, self.Booking.PaymentStatus.PAID)
+
+
+class RepeatTripTests(TestCase):
+    """Trips that repeat by themselves (transport/repeat.py, decided with Sam, Dec 2026):
+    after a trip is completed the same bus makes the return trip, after its rest days."""
+
+    def setUp(self):
+        from django.core.management import call_command
+
+        self.call_command = call_command
+        self.admin = User.objects.create_user(email="ops-rep@example.com", password="Strongpass123",
+                                              full_name="Ops", role=User.Role.ADMIN)
+        self.route = Route.objects.create(origin="Lagos", destination="Abuja", distance_km=760,
+                                          duration_estimate=timedelta(hours=10))
+        self.bus = Bus.objects.create(name_or_plate="REP-001", bus_type=Bus.BusType.STANDARD, total_seats=40,
+                                      status=Bus.Status.ASSIGNED)
+
+    def finished_trip(self, days_ago=0, hour=None, **extra):
+        """A trip that has already arrived (left 11 hours ago, or `days_ago` days earlier at `hour`)."""
+        if hour is None:
+            leaves = timezone.localtime() - timedelta(hours=11, days=days_ago)
+        else:
+            day = timezone.localdate() - timedelta(days=days_ago)
+            leaves = timezone.make_aware(datetime.combine(day, datetime.min.time().replace(hour=hour)))
+        fields = {"route": self.route, "bus": self.bus, "fare": "25000.00", "departure_date": leaves.date(),
+                  "departure_time": leaves.time().replace(second=0, microsecond=0), **extra}
+        return Schedule.objects.create(**fields)
+
+    def complete(self):
+        from io import StringIO
+        out = StringIO()
+        self.call_command("complete_bookings", stdout=out)
+        return out.getvalue()
+
+    def test_completing_a_trip_adds_the_return_trip_after_the_rest(self):
+        trip = self.finished_trip(rest_days=1)
+        output = self.complete()
+        self.assertIn("1 return trip(s) added", output)
+        trip.refresh_from_db()
+        self.assertEqual(trip.status, Schedule.Status.COMPLETED)
+        nxt = trip.next_trip
+        arrived = timezone.localtime(trip.arrival_datetime).date()
+        self.assertEqual((nxt.route.origin, nxt.route.destination), ("Abuja", "Lagos"))
+        self.assertEqual(nxt.departure_date, arrived + timedelta(days=2))  # arrival day, 1 rest day, then go
+        self.assertEqual(nxt.departure_time, trip.departure_time)
+        self.assertEqual(nxt.bus, self.bus)
+        self.assertEqual(str(nxt.fare), "25000.00")
+        self.assertEqual((nxt.status, nxt.repeats, nxt.rest_days), (Schedule.Status.SCHEDULED, True, 1))
+        self.assertEqual(trip.repeat_note, "")
+        self.bus.refresh_from_db()
+        self.assertEqual(self.bus.status, Bus.Status.ASSIGNED)
+        # the return route was added with the same distance and time
+        self.assertEqual(nxt.route.distance_km, 760)
+        self.assertEqual(nxt.route.duration_estimate, timedelta(hours=10))
+
+    def test_rest_days_set_the_gap(self):
+        for rest in (0, 3):
+            with self.subTest(rest=rest):
+                Schedule.objects.all().delete()
+                trip = self.finished_trip(rest_days=rest)
+                self.complete()
+                trip.refresh_from_db()
+                arrived = timezone.localtime(trip.arrival_datetime).date()
+                self.assertEqual(trip.next_trip.departure_date, arrived + timedelta(days=rest + 1))
+                self.assertEqual(trip.next_trip.rest_days, rest)
+
+    def test_the_return_trip_then_goes_back_on_the_first_route(self):
+        trip = self.finished_trip(rest_days=0)
+        self.complete()
+        back = Schedule.objects.get(repeated_from=trip)
+        # pretend the return trip has been driven too
+        from transport.repeat import repeat_trip
+        back.status = Schedule.Status.COMPLETED
+        back.save()
+        again = repeat_trip(back, now=back.arrival_datetime)
+        self.assertEqual(again.route, self.route)  # the original Lagos → Abuja, not a copy
+        self.assertEqual(Route.objects.count(), 2)
+
+    def test_a_trip_gets_only_one_next_trip(self):
+        trip = self.finished_trip()
+        self.complete()
+        self.complete()
+        from transport.repeat import repeat_trip
+        trip.refresh_from_db()
+        repeat_trip(trip)
+        self.assertEqual(Schedule.objects.filter(repeated_from=trip).count(), 1)
+
+    def test_one_off_trip_does_not_repeat(self):
+        trip = self.finished_trip(repeats=False)
+        self.complete()
+        trip.refresh_from_db()
+        self.assertEqual(Schedule.objects.count(), 1)
+        self.assertEqual(trip.repeat_note, "")
+        self.bus.refresh_from_db()
+        self.assertEqual(self.bus.status, Bus.Status.AVAILABLE)
+
+    def test_cancelled_trip_does_not_repeat(self):
+        self.finished_trip(status=Schedule.Status.CANCELLED)
+        self.complete()
+        self.assertEqual(Schedule.objects.count(), 1)
+
+    def test_bus_off_the_road_does_not_repeat_and_says_why(self):
+        for changes, why in (({"status": Bus.Status.MAINTENANCE}, "REP-001 is in maintenance"),
+                             ({"status": Bus.Status.UNAVAILABLE}, "REP-001 is unavailable"),
+                             ({"is_active": False}, "REP-001 is inactive"),
+                             ({"is_retired": True}, "REP-001 is retired")):
+            with self.subTest(why=why):
+                Schedule.objects.all().delete()
+                Bus.objects.filter(pk=self.bus.pk).update(**{"status": Bus.Status.ASSIGNED, "is_active": True,
+                                                             "is_retired": False, **changes})
+                trip = self.finished_trip()
+                self.complete()
+                trip.refresh_from_db()
+                self.assertEqual(trip.repeat_note, why)
+                self.assertFalse(Schedule.objects.filter(repeated_from=trip).exists())
+
+    def test_switched_off_return_route_does_not_repeat(self):
+        Route.objects.create(origin="Abuja", destination="Lagos", distance_km=760,
+                             duration_estimate=timedelta(hours=10), is_active=False)
+        trip = self.finished_trip()
+        self.complete()
+        trip.refresh_from_db()
+        self.assertEqual(trip.repeat_note, "the Abuja → Lagos route is switched off")
+
+    def test_bus_already_busy_then_does_not_repeat(self):
+        trip = self.finished_trip(rest_days=1)
+        arrived = timezone.localtime(trip.arrival_datetime).date()
+        other = Route.objects.create(origin="Lagos", destination="Ibadan", distance_km=130,
+                                     duration_estimate=timedelta(hours=2))
+        Schedule.objects.create(route=other, bus=self.bus, fare="6000.00",
+                                departure_date=arrived + timedelta(days=2), departure_time=trip.departure_time)
+        self.complete()
+        trip.refresh_from_db()
+        self.assertIn("REP-001 already has a trip on", trip.repeat_note)
+        self.assertFalse(Schedule.objects.filter(repeated_from=trip).exists())
+
+    def test_fare_comes_from_the_last_trip_on_the_return_route(self):
+        back = Route.objects.create(origin="Abuja", destination="Lagos", distance_km=760,
+                                    duration_estimate=timedelta(hours=10))
+        other_bus = Bus.objects.create(name_or_plate="REP-002", bus_type=Bus.BusType.STANDARD, total_seats=40)
+        Schedule.objects.create(route=back, bus=other_bus, fare="27500.00", status=Schedule.Status.COMPLETED,
+                                departure_date=timezone.localdate() - timedelta(days=5), departure_time=datetime.min.time())
+        trip = self.finished_trip()
+        self.complete()
+        trip.refresh_from_db()
+        self.assertEqual(str(trip.next_trip.fare), "27500.00")
+
+    def test_late_job_never_makes_a_trip_in_the_past(self):
+        trip = self.finished_trip(days_ago=6, hour=6, rest_days=1)  # the job did not run for days
+        self.complete()
+        trip.refresh_from_db()
+        self.assertGreater(trip.next_trip.departure_datetime, timezone.now())
+        self.assertLessEqual(trip.next_trip.departure_datetime, timezone.now() + timedelta(days=1))
+
+    def test_admin_marking_completed_adds_the_return_trip(self):
+        trip = self.finished_trip()
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse("transport:schedule_edit", args=[trip.pk]), {
+            "route": self.route.pk, "bus": self.bus.pk, "departure_date": trip.departure_date.isoformat(),
+            "departure_time": trip.departure_time.strftime("%H:%M"), "fare": "25000.00",
+            "status": "COMPLETED", "repeats": "on", "rest_days": "1"}, follow=True)
+        self.assertContains(response, "Return trip added: Abuja → Lagos")
+        nxt = Schedule.objects.get(repeated_from=trip)
+        completed = self.client.get(reverse("transport:schedule_list"), {"period": "completed"})
+        self.assertContains(completed, f"↻ Next: Abuja → Lagos, {nxt.departure_date:%a} {nxt.departure_date.day}")
+        upcoming = self.client.get(reverse("transport:schedule_list"))
+        self.assertContains(upcoming, "↻ Repeats · rest 1 day")
+
+    def test_completed_tab_says_why_a_trip_did_not_repeat(self):
+        Bus.objects.filter(pk=self.bus.pk).update(status=Bus.Status.MAINTENANCE)
+        self.finished_trip()
+        self.complete()
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("transport:schedule_list"), {"period": "completed"})
+        self.assertContains(page, "Not repeated: REP-001 is in maintenance")
+
+    def test_form_saves_the_repeat_settings_and_checks_rest_days(self):
+        self.client.force_login(self.admin)
+        leaves = timezone.localdate() + timedelta(days=3)
+        data = {"route": self.route.pk, "bus": self.bus.pk, "departure_date": leaves.isoformat(),
+                "departure_time": "08:00", "fare": "25000.00", "status": "SCHEDULED", "rest_days": "2"}
+        page = self.client.get(reverse("transport:schedule_create"))
+        self.assertContains(page, "Repeat this trip")
+        self.assertContains(page, 'name="repeats"')
+        self.client.post(reverse("transport:schedule_create"), data)  # switch left off: a one-off trip
+        trip = Schedule.objects.get()
+        self.assertEqual((trip.repeats, trip.rest_days), (False, 2))
+        response = self.client.post(reverse("transport:schedule_create"),
+                                    {**data, "departure_time": "20:00", "repeats": "on", "rest_days": "9"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Schedule.objects.count(), 1)
+
+    def test_new_trips_repeat_by_default(self):
+        trip = Schedule.objects.create(route=self.route, bus=self.bus, fare="1.00",
+                                       departure_date=timezone.localdate() + timedelta(days=2),
+                                       departure_time=datetime.min.time())
+        self.assertTrue(trip.repeats)
+        self.assertEqual(trip.rest_days, 1)
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("transport:schedule_create"))
+        self.assertRegex(page.content.decode(), r'<input type="checkbox" name="repeats"[^>]*checked')

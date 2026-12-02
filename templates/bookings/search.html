@@ -44,7 +44,7 @@
             </select>
         </label>
         <button type="submit" class="h5-at-show">Show</button>
-        <p class="h5-at-count">{{ all_trips|length }} trip{{ all_trips|length|pluralize }} in the next {{ lookahead_days }} days · soonest first</p>
+        <p class="h5-at-count">{{ all_trips|length }} upcoming trip{{ all_trips|length|pluralize }} · soonest first</p>
     </form>
 
     {% regroup all_trips by date as days %}
@@ -57,7 +57,7 @@
         <div class="h5-panel mt-4">
             <div class="h5-empty">
                 <h3>No trips to show</h3>
-                <p>{% if origin or destination %}No trips match these filters in the next {{ lookahead_days }} days. Try “Any city”.{% else %}There are no trips scheduled in the next {{ lookahead_days }} days yet.{% endif %}</p>
+                <p>{% if origin or destination %}No upcoming trips match these filters. Try “Any city”.{% else %}There are no upcoming trips scheduled yet.{% endif %}</p>
             </div>
         </div>
     {% endfor %}
@@ -209,7 +209,7 @@
         {% if alternatives.same_route %}
         <section class="h5-at-alt">
             <h3>{{ alternatives.same_route.0.origin }} → {{ alternatives.same_route.0.destination }} on other days</h3>
-            <p>Same trip, next {{ lookahead_days }} days</p>
+            <p>Same trip, other days</p>
             {% for t in alternatives.same_route %}{% include "partials/booking/trip_list_row.html" with compact=True show_day=True %}{% endfor %}
         </section>
         {% endif %}

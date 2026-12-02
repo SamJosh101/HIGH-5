@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HIGH 5 – trips that repeat by themselves (concept)</title>
+<style>
+  body { margin: 0; background: #07090d; font-family: "Segoe UI", system-ui, sans-serif; color: #f2f4f8; }
+  .wrap { display: grid; grid-template-columns: 560px 1fr; gap: 34px; padding: 36px 40px 40px; }
+  .label { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #8b93a3; margin: 0 0 4px; }
+  .sub { font-size: 13.5px; color: #c9ced8; margin: 0 0 16px; line-height: 1.45; }
+  .card { border-radius: 20px; border: 1px solid rgba(255,255,255,.08); background: #0b0e14; padding: 26px 26px 24px; }
+  h2 { font-weight: 300; font-size: 30px; margin: 0 0 20px; }
+  .flabel { font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; color: #c9ced8; margin: 0 0 8px; }
+  .box { height: 46px; border-radius: 14px; border: 1px solid rgba(255,255,255,.1); background: #0b0e14; display: flex; align-items: center; padding: 0 16px; font-size: 15.5px; margin-bottom: 16px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .new { position: relative; border: 1px solid rgba(47,107,255,.45); background: linear-gradient(180deg, rgba(47,107,255,.10), rgba(47,107,255,.03)); border-radius: 16px; padding: 18px 18px 16px; margin: 6px 0 18px; }
+  .newtag { position: absolute; top: -10px; right: 14px; background: #2f6bff; color: #fff; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; }
+  .switch { display: flex; align-items: center; gap: 12px; font-size: 15.5px; font-weight: 600; }
+  .sw { width: 42px; height: 24px; border-radius: 999px; background: #2f6bff; position: relative; flex: none; }
+  .sw::after { content: ""; position: absolute; right: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
+  .rest { display: flex; align-items: center; gap: 14px; margin-top: 14px; font-size: 14.5px; color: #c9ced8; }
+  .step { display: inline-flex; align-items: center; border: 1px solid rgba(255,255,255,.14); border-radius: 12px; overflow: hidden; }
+  .step span { width: 38px; height: 36px; display: grid; place-items: center; color: #fff; }
+  .step span.v { width: 64px; border-left: 1px solid rgba(255,255,255,.14); border-right: 1px solid rgba(255,255,255,.14); font-weight: 600; }
+  .plan { margin: 16px 0 0; padding: 0; list-style: none; font-size: 13.5px; color: #c9ced8; }
+  .plan li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; padding: 6px 0; }
+  .plan i { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: #2f6bff; }
+  .plan i.rest { background: transparent; border: 2px dashed #6c7585; width: 6px; height: 6px; }
+  .plan b { color: #fff; font-weight: 600; }
+  .hint { font-size: 12.5px; color: #8b93a3; margin: 10px 0 0; line-height: 1.5; }
+  .btns { display: flex; gap: 10px; }
+  .btn { padding: 12px 20px; border-radius: 14px; font-weight: 600; font-size: 15px; }
+  .btn.p { background: #2f6bff; color: #fff; } .btn.o { border: 1px solid rgba(255,255,255,.25); }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  th { text-align: left; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #8b93a3; font-weight: 600; padding: 0 10px 12px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+  td { padding: 16px 10px 16px 0; border-bottom: 1px solid rgba(255,255,255,.06); vertical-align: top; }
+  .t { font-size: 20px; font-weight: 300; } .s { font-size: 12.5px; color: #8b93a3; margin-top: 3px; }
+  .ref { font-family: Consolas, monospace; font-size: 12.5px; letter-spacing: .06em; }
+  .pill { display: inline-block; font-size: 12px; padding: 4px 10px; border-radius: 999px; }
+  .ok { background: rgba(37,170,90,.14); color: #8ce0ae; } .done { background: rgba(255,255,255,.08); color: #c9ced8; }
+  .rep { display: inline-flex; gap: 6px; align-items: center; margin-top: 7px; font-size: 12px; color: #9fb8ff; }
+  .off { color: #8b93a3; }
+  .warn { color: #ffc46b; }
+  .tabs { display: flex; gap: 8px; margin: 0 0 18px; } .tab { padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.1); font-size: 13px; color: #c9ced8; } .tab.on { border-color: rgba(47,107,255,.6); background: rgba(47,107,255,.12); color: #fff; }
+  .rules { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .rule { border-radius: 16px; border: 1px solid rgba(255,255,255,.07); background: #0b0e14; padding: 16px 18px; font-size: 13.5px; color: #c9ced8; line-height: 1.55; }
+  .rule h4 { margin: 0 0 6px; color: #fff; font-size: 14.5px; font-weight: 600; }
+  .gap { height: 22px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <p class="label">1 · Trip form (new and edit)</p>
+    <p class="sub">Every trip repeats unless the admin switches it off. The admin chooses how long the bus rests.</p>
+    <div class="card">
+      <h2>Update schedule</h2>
+      <p class="flabel">Route</p><div class="box">Lagos → Abuja</div>
+      <p class="flabel">Bus</p><div class="box">H5-ABJ-01 (44 seats)</div>
+      <div class="row2">
+        <div><p class="flabel">Departure date</p><div class="box">30/12/2026</div></div>
+        <div><p class="flabel">Departure time</p><div class="box">08:23 AM</div></div>
+      </div>
+      <div class="new">
+        <span class="newtag">New</span>
+        <div class="switch"><span class="sw"></span>Repeat this trip</div>
+        <div class="rest">Rest before the next trip
+          <span class="step"><span>−</span><span class="v">1 day</span><span>+</span></span>
+        </div>
+        <ul class="plan">
+          <li><i></i><span><b>Wed 30 Dec, 8:23 AM</b> Lagos → Abuja · arrives 6:23 PM</span></li>
+          <li><i class="rest"></i><span>H5-ABJ-01 rests Thu 31 Dec</span></li>
+          <li><i></i><span><b>Fri 1 Jan, 8:23 AM</b> Abuja → Lagos · added when this trip is completed</span></li>
+          <li><i class="rest"></i><span>…then Lagos → Abuja again, and so on</span></li>
+        </ul>
+        <p class="hint">Rest can be 0–7 days. Switch it off for a one-off trip, or to stop the bus going round.</p>
+      </div>
+      <div class="btns"><span class="btn p">Save schedule</span><span class="btn o">Cancel</span></div>
+    </div>
+  </div>
+
+  <div>
+    <p class="label">2 · Schedules list</p>
+    <p class="sub">The next trip appears on the Upcoming tab when the last one is completed, by the automatic job or when an admin marks it Completed.</p>
+    <div class="card">
+      <div class="tabs"><span class="tab on">Upcoming</span><span class="tab">Departed</span><span class="tab">Completed</span><span class="tab">Cancelled</span></div>
+      <table>
+        <tr><th>Departs</th><th>Route</th><th>Bus</th><th>Fare</th><th>Status</th></tr>
+        <tr><td><div class="t">8:23 AM</div><div class="s">Fri 1 Jan 2027</div></td>
+            <td>Abuja → Lagos<div class="s">arrives 6:23 PM</div></td>
+            <td><span class="ref">H5-ABJ-01</span><div class="s">Standard</div></td><td>₦25,000</td>
+            <td><span class="pill ok">Scheduled</span><div class="rep">↻ Repeats · rest 1 day</div></td></tr>
+        <tr><td><div class="t">6:30 AM</div><div class="s">Sat 2 Jan 2027</div></td>
+            <td>Lagos → Benin City<div class="s">arrives 12:00 PM</div></td>
+            <td><span class="ref">H5-LAG-03</span><div class="s">Standard</div></td><td>₦9,500</td>
+            <td><span class="pill ok">Scheduled</span><div class="rep off">One-off trip</div></td></tr>
+      </table>
+      <div class="gap"></div>
+      <div class="tabs"><span class="tab">Upcoming</span><span class="tab">Departed</span><span class="tab on">Completed</span><span class="tab">Cancelled</span></div>
+      <table>
+        <tr><th>Departs</th><th>Route</th><th>Bus</th><th>Fare</th><th>Status</th></tr>
+        <tr><td><div class="t">8:23 AM</div><div class="s">Wed 30 Dec 2026</div></td>
+            <td>Lagos → Abuja</td><td><span class="ref">H5-ABJ-01</span></td><td>₦25,000</td>
+            <td><span class="pill done">Completed</span><div class="rep">↻ Next: Abuja → Lagos, Fri 1 Jan</div></td></tr>
+        <tr><td><div class="t">7:00 AM</div><div class="s">Tue 29 Dec 2026</div></td>
+            <td>Lagos → Ibadan</td><td><span class="ref">H5-LAG-02</span></td><td>₦6,000</td>
+            <td><span class="pill done">Completed</span><div class="rep warn">Not repeated: H5-LAG-02 is in maintenance</div></td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="rules">
+    <div class="rule"><h4>Where the next trip goes</h4>The way back: Lagos → Abuja is followed by Abuja → Lagos, then Lagos → Abuja again. Same bus, same departure time. The fare is the last fare used on that route (or the same fare if it has none). If the return route does not exist yet, it is added with the same distance and travel time (today none of the 5 routes has one).</div>
+    <div class="rule"><h4>When it is added</h4>Only after the trip is completed. Day = arrival day + rest days + 1 (so a 1-day rest means one full day off). If that time has already gone (the job did not run for a while), it moves to the next day it can still be booked.</div>
+    <div class="rule"><h4>When it does not repeat</h4>The trip was cancelled, Repeat is off, or the bus is inactive, retired, in maintenance or unavailable, or already has a trip then. The Completed tab says why, so the admin can add the trip by hand.</div>
+  </div>
+</div>
+</body>
+</html>

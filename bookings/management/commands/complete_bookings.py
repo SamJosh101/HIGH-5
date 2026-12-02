@@ -5,12 +5,14 @@ from django.utils import timezone
 
 from bookings.models import Booking
 from transport.models import Bus, Schedule
+from transport.repeat import repeat_trip
 
 
 class Command(BaseCommand):
     help = (
         "Automatically complete bookings after their scheduled trips arrive, "
-        "and mark those trips (schedules) Completed."
+        "and mark those trips (schedules) Completed. A completed trip that repeats "
+        "gets its return trip after the bus's rest days (transport/repeat.py)."
     )
 
     def handle(self, *args, **options):
@@ -26,6 +28,7 @@ class Command(BaseCommand):
 
         completed_count = 0
         trips_closed = 0
+        trips_added = 0
 
         with transaction.atomic():
             # Arrival = departure + route duration, worked out in Python
@@ -45,6 +48,8 @@ class Command(BaseCommand):
                 schedule.status = Schedule.Status.COMPLETED
                 schedule.save(update_fields=["status"])
                 trips_closed += 1
+                if repeat_trip(schedule, now=now):
+                    trips_added += 1
                 bus = schedule.bus
                 still_busy = bus.schedules.filter(status=Schedule.Status.SCHEDULED).exists()
                 if not still_busy and bus.status == Bus.Status.ASSIGNED:
@@ -54,6 +59,6 @@ class Command(BaseCommand):
         self.stdout.write(
             self.style.SUCCESS(
                 f"Successfully completed {completed_count} booking(s) "
-                f"and {trips_closed} trip(s)."
+                f"and {trips_closed} trip(s); {trips_added} return trip(s) added."
             )
         )

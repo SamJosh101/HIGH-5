@@ -89,18 +89,21 @@
         <div class="h5-form-row">
           <div class="h5-form-group">
             <label for="passenger-phone-${i}">Phone number</label>
-            <input
-              type="tel"
-              id="passenger-phone-${i}"
-              name="passenger_phone"
-              placeholder="+234 803 123 4567"
-              maxlength="20"
-              inputmode="tel"
-              autocomplete="off"
-              aria-describedby="passenger-phone-hint-${i}"
-              required
-            >
-            <small class="h5-field-hint" id="passenger-phone-hint-${i}">Nigerian mobile, e.g. +234 803 123 4567</small>
+            <div class="h5-phone">
+              <span class="h5-phone-pre" aria-hidden="true"><span class="h5-flag"><i></i><i></i><i></i></span>+234</span>
+              <input
+                type="tel"
+                id="passenger-phone-${i}"
+                name="passenger_phone"
+                placeholder="803 123 4567"
+                inputmode="numeric"
+                autocomplete="off"
+                aria-describedby="passenger-phone-hint-${i}"
+                data-phone
+                required
+              >
+            </div>
+            <small class="h5-field-hint" id="passenger-phone-hint-${i}">Nigerian mobile number – type the 10 digits after +234.</small>
           </div>
 
           <div class="h5-form-group">
@@ -119,7 +122,7 @@
       passengerFields.appendChild(passengerCard);
 
       passengerCard.querySelector("[name='passenger_name']").value = prev.name;
-      passengerCard.querySelector("[name='passenger_phone']").value = prev.phone || PHONE_PREFIX;
+      passengerCard.querySelector("[name='passenger_phone']").value = localPhone(prev.phone);
       passengerCard.querySelector("[name='passenger_email']").value = prev.email;
 
       const toggle = passengerCard.querySelector(".h5-me-toggle");
@@ -130,20 +133,11 @@
     }
   }
 
-  // Nigerian mobile numbers, same rule as accounts/phones.py on the server:
-  // 0803 123 4567, +234 803 123 4567, 2348031234567 ... -> "+2348031234567".
-  const PHONE_PREFIX = "+234 ";
-  function nigerianPhone(raw) {
-    let digits = String(raw || "").replace(/[\s\-().]/g, "");
-    if (digits.startsWith("+")) {
-      digits = digits.slice(1);
-      if (!digits.startsWith("234")) return null;
-    }
-    if (digits.startsWith("234")) digits = digits.slice(3);
-    else if (digits.startsWith("0")) digits = digits.slice(1);
-    return /^[789][01]\d{8}$/.test(digits) ? `+234${digits}` : null;
-  }
-  const phoneBlank = (raw) => ["", "234"].includes(String(raw || "").replace(/[\s\-().+]/g, ""));
+  // Nigerian mobile numbers (high5.js H5.phone, same rule as accounts/phones.py):
+  // people type the 10 digits after the fixed +234 tag; sent as "+2348031234567".
+  const nigerianPhone = (raw) => window.H5.phone.full(raw);
+  const phoneBlank = (raw) => window.H5.phone.blank(raw);
+  const localPhone = (raw) => window.H5.phone.format(window.H5.phone.digits(raw));
 
   // The logged-in user's own details (from the page), for "I'm travelling".
   const me = {
@@ -157,7 +151,7 @@
     const phone = card.querySelector("[name='passenger_phone']");
     toggle.setAttribute("aria-pressed", String(on));
     name.value = on ? me.name : "";
-    phone.value = on && me.phone ? me.phone : PHONE_PREFIX;
+    phone.value = on && me.phone ? localPhone(me.phone) : "";
     // no phone on the account yet: let them type it
     if (on && !me.phone) phone.focus();
     if (!on) name.focus();
@@ -267,9 +261,10 @@
       const phone = nigerianPhone(passengers[i].phone);
       const input = passengerCards[i].querySelector("[name='passenger_phone']");
       input.classList.toggle("is-invalid", !phone);
+      input.closest(".h5-phone")?.classList.toggle("is-invalid", !phone);
       if (!phone) {
         input.focus();
-        showMessage(`Passenger ${i + 1}: enter a Nigerian mobile number, e.g. 0803 123 4567 or +234 803 123 4567.`, true);
+        showMessage(`Passenger ${i + 1}: enter the 10 digits after +234, e.g. 803 123 4567.`, true);
         return;
       }
       passengers[i].phone = phone;

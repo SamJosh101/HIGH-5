@@ -1,7 +1,5 @@
 """Finding trips a passenger can still book (Book a Trip page)."""
 
-from datetime import timedelta
-
 from django.apps import apps
 from django.conf import settings
 from django.db.models import Q, Sum
@@ -9,10 +7,6 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from .trip_adapter import _duration_label, schedule_to_trip
-
-# How far ahead "All trips" and the empty-search suggestions look.
-LOOKAHEAD_DAYS = 14
-
 
 def _bookable_schedules():
     """Scheduled trips on active routes and buses from today on, with the
@@ -75,9 +69,9 @@ def search_available_trips(origin, destination, travel_date, passengers=1):
 
 
 def all_upcoming_trips(origin="", destination="", passengers=1):
-    """Every trip in the next LOOKAHEAD_DAYS days, full ones included (marked `full`)."""
-    schedules = _bookable_schedules().filter(
-        departure_date__lte=timezone.localdate() + timedelta(days=LOOKAHEAD_DAYS))
+    """Every upcoming trip, however far ahead, full ones included (marked `full`).
+    (Until Dec 2026 this stopped at 14 days, which hid trips scheduled further out.)"""
+    schedules = _bookable_schedules()
     if origin:
         schedules = schedules.filter(route__origin__iexact=origin)
     if destination:
@@ -88,8 +82,7 @@ def all_upcoming_trips(origin="", destination="", passengers=1):
 def alternative_trips(origin, destination, travel_date, passengers=1, limit=4):
     """For a search with no results: the same route on other days, and other
     trips from the same city on the chosen day. Full trips are left out."""
-    upcoming = _bookable_schedules().filter(
-        departure_date__lte=timezone.localdate() + timedelta(days=LOOKAHEAD_DAYS))
+    upcoming = _bookable_schedules()
 
     def rows(schedules):
         found = [_trip_row(s, passengers) for s in _not_departed(schedules)]

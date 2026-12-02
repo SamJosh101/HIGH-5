@@ -10,26 +10,44 @@ from django.core.exceptions import ValidationError
 
 from .email_verification import CODE_LENGTH
 from .models import User
-from .phones import COUNTRY_CODE, normalize_phone, phone_is_blank
+from django.utils.html import format_html
+
+from .phones import local_display, normalize_phone, phone_is_blank
+
+
+class NigerianPhoneInput(forms.TextInput):
+    """Phone box with a fixed "+234" tag in front: people type only the 10
+    digits after it (design: docs/design/phone-prefix-concept.png). high5.js
+    keeps it to digits, spaces them and checks them; the server checks again."""
+
+    input_type = "tel"
+
+    def format_value(self, value):
+        return local_display(value) or None
+
+    def render(self, name, value, attrs=None, renderer=None):
+        box = super().render(name, value, attrs, renderer)
+        return format_html(
+            '<div class="h5-phone"><span class="h5-phone-pre" aria-hidden="true">'
+            '<span class="h5-flag"><i></i><i></i><i></i></span>+234</span>{}</div>', box)
 
 
 class NigerianPhoneMixin:
-    """The account phone: optional, starts as "+234 ", stored as +234XXXXXXXXXX."""
+    """The account phone: optional, typed after a fixed +234, stored as +234XXXXXXXXXX."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         field = self.fields["phone"]
-        # Spaces are allowed while typing ("+234 803 123 4567" is 17 characters);
-        # clean_phone() turns it into the 14-character form that is saved.
+        # Spaces are allowed while typing ("803 123 4567", or a pasted
+        # "+234 803 123 4567"); clean_phone() turns it into what is saved.
         field.max_length = None
         field.validators = []
-        field.widget.attrs.pop("maxlength", None)
+        attrs = {k: v for k, v in field.widget.attrs.items() if k != "maxlength"}
+        attrs.update({"inputmode": "numeric", "autocomplete": "tel-national",
+                      "placeholder": "803 123 4567", "data-phone": ""})
+        field.widget = NigerianPhoneInput(attrs=attrs)
         field.label = "Phone number"
-        field.help_text = "Nigerian mobile, e.g. +234 803 123 4567."
-        field.widget.attrs.update({"type": "tel", "inputmode": "tel", "autocomplete": "tel",
-                                   "placeholder": "+234 803 123 4567", "data-phone": ""})
-        if not self.is_bound and not (self.initial.get("phone") or getattr(self.instance, "phone", "")):
-            self.initial["phone"] = COUNTRY_CODE + " "
+        field.help_text = "Nigerian mobile number – type the 10 digits after +234."
 
     def clean_phone(self):
         raw = self.cleaned_data.get("phone", "")

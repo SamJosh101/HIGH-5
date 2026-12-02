@@ -23,7 +23,9 @@
       <td>{{ schedule.route.origin }}<span class="h5-arrow">→</span>{{ schedule.route.destination }}<small>arrives {{ schedule.arrival_time|time:"g:i A" }}</small></td>
       <td data-label="Bus"><span class="h5-ref">{{ schedule.bus.name_or_plate }}</span><small>{{ schedule.bus.get_bus_type_display }}</small></td>
       <td data-label="Fare">{{ CURRENCY }}{{ schedule.fare|floatformat:"-2g" }}</td>
-      <td><span class="h5-status{% if schedule.status == 'SCHEDULED' %} success{% elif schedule.status == 'COMPLETED' %} info{% endif %}">{{ schedule.get_status_display }}</span></td>
+      <td><span class="h5-status{% if schedule.status == 'SCHEDULED' %} success{% elif schedule.status == 'COMPLETED' %} info{% endif %}">{{ schedule.get_status_display }}</span>
+        {% if schedule.status == 'SCHEDULED' %}<small class="h5-repeat-tag{% if not schedule.repeats %} is-off{% endif %}">{% if schedule.repeats %}↻ Repeats · rest {{ schedule.rest_days }} day{{ schedule.rest_days|pluralize }}{% else %}One-off trip{% endif %}</small>
+        {% elif schedule.status == 'COMPLETED' %}{% with nxt=schedule.next_trip %}{% if nxt %}<small class="h5-repeat-tag"><a href="{% url 'transport:schedule_edit' nxt.pk %}">↻ Next: {{ nxt.route.origin }} → {{ nxt.route.destination }}, {{ nxt.departure_date|date:"D j M" }}</a></small>{% elif schedule.repeat_note %}<small class="h5-repeat-tag is-warn">Not repeated: {{ schedule.repeat_note }}</small>{% endif %}{% endwith %}{% endif %}</td>
       <td class="h5-actions">
         <a href="{% url 'transport:schedule_passengers' schedule.pk %}">Passengers</a>
         <a href="{% url 'transport:schedule_edit' schedule.pk %}">Edit</a>

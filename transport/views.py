@@ -62,6 +62,20 @@ def _refresh_bus_status(bus):
         bus.save(update_fields=["status"])
 
 
+def _repeat_note(schedule):
+    """An admin marked a trip Completed: make its return trip (transport/repeat.py)."""
+    from .repeat import repeat_trip
+
+    new = repeat_trip(schedule)
+    _refresh_bus_status(schedule.bus)
+    if new:
+        when = timezone.localtime(new.departure_datetime)
+        return (f" Return trip added: {new.route.origin} → {new.route.destination}, "
+                f"{when:%a} {when.day} {when:%b}, {when.hour % 12 or 12}:{when:%M %p}.")
+    schedule.refresh_from_db()
+    return f" Not repeated: {schedule.repeat_note}." if schedule.repeat_note else ""
+
+
 @admin_required
 def manage_index(request):
     today = timezone.localdate()
@@ -251,7 +265,7 @@ def _off_road(request, bus, mode, title, keep=()):
 
 @admin_required
 def schedule_list(request):
-    schedules = Schedule.objects.select_related("route", "bus")
+    schedules = Schedule.objects.select_related("route", "bus", "next_trip", "next_trip__route")
     period = request.GET.get("period", "upcoming")
     query = request.GET.get("q", "").strip()
     today = timezone.localdate()
@@ -324,6 +338,8 @@ def schedule_edit(request, pk):
             note = ""
             if was_status != Schedule.Status.CANCELLED and updated.status == Schedule.Status.CANCELLED:
                 note = " " + _cancel_bookings_note(request, updated)
+            elif was_status != Schedule.Status.COMPLETED and updated.status == Schedule.Status.COMPLETED:
+                note = _repeat_note(updated)
             elif updated.status == Schedule.Status.SCHEDULED and updated.departure_datetime != was_departure:
                 moved = _moved_bookings_note(request, updated, was_departure)
                 note = f" {moved}" if moved else ""

@@ -75,16 +75,28 @@
     setTimeout(() => window.bootstrap?.Alert.getOrCreateInstance(el).close(), 5000);
   });
 
-  /* ---------- Save buttons stay disabled until something is edited ----------
-     Forms marked data-save-when-changed (Profile, Change password). The server
-     still validates everything; this only stops "saving" a form nobody changed. */
+  /* ---------- Save buttons appear only once the form is complete ----------
+     Forms marked data-save-when-changed (Profile, Change password). The button
+     stays hidden (and disabled, so Enter can't submit) until every field is
+     filled in (a phone box needs a full 10-digit mobile number) and something
+     has changed. The server still validates everything. */
+  const fieldValue = (f) => (f.type === "checkbox" ? f.checked : f.value);
+  const fieldFilled = (f) => {
+    if (f.type === "checkbox") return true;
+    if (f.matches("[data-phone]")) return /^[789][01]\d{8}$/.test(f.value.replace(/\D/g, "").replace(/^(234)?0?/, ""));
+    return f.value.trim() !== "";
+  };
   $$("form[data-save-when-changed]").forEach((form) => {
     const fields = $$("input:not([type=hidden]), select, textarea", form);
     const button = $("[type=submit]", form);
     if (!button) return;
-    const start = fields.map((f) => (f.type === "checkbox" ? f.checked : f.value));
+    button.classList.add("h5-save-btn");
+    const start = fields.map(fieldValue);
     const check = () => {
-      button.disabled = fields.every((f, i) => (f.type === "checkbox" ? f.checked : f.value) === start[i]);
+      const changed = fields.some((f, i) => fieldValue(f) !== start[i]);
+      const ready = changed && fields.every(fieldFilled);
+      button.hidden = !ready;
+      button.disabled = !ready;
     };
     form.addEventListener("input", check);
     form.addEventListener("change", check);
@@ -313,5 +325,81 @@
     form.dataset.confirmed = "1";
     if (submitter && submitter.form === form) form.requestSubmit(submitter);
     else form.requestSubmit();
+  });
+
+  /* ---------- phone boxes after a fixed "+234" tag (input[data-phone]) ----------
+     Digits only, spaced "803 123 4567", at most 10. A pasted 0803…, +234 803…
+     or 234803… is cut to the 10 digits. Checked when leaving the box; the
+     server checks again (accounts/phones.py). Same rule: 10 digits, 7/8/9 then 0/1.
+     Design: docs/design/phone-prefix-concept.png */
+  const PHONE_LOCAL = /^[789][01]\d{8}$/;
+  const PHONE_MESSAGE = "Enter a Nigerian mobile number: 10 digits starting with 7, 8 or 9 (e.g. 803 123 4567).";
+  // the 10 digits after +234, and how many digits were cut from the front (0 / 234)
+  const phoneSplit = (raw) => {
+    const all = String(raw || "").replace(/\D/g, "");
+    let front = 0;
+    if (all.startsWith("234") && all.length > 10) front = 3;
+    if (all[front] === "0") front += 1;
+    return { digits: all.slice(front, front + 10), front };
+  };
+  const phoneDigits = (raw) => phoneSplit(raw).digits;
+  const phoneFormat = (d) => [d.slice(0, 3), d.slice(3, 6), d.slice(6)].filter(Boolean).join(" ");
+  window.H5.phone = {
+    digits: phoneDigits,
+    format: phoneFormat,
+    // "+2348031234567" for a valid number, null otherwise
+    full: (raw) => { const d = phoneDigits(raw); return PHONE_LOCAL.test(d) ? `+234${d}` : null; },
+    blank: (raw) => phoneDigits(raw) === "",
+    message: PHONE_MESSAGE,
+  };
+  const phoneMessageFor = (input) => {
+    const box = input.closest(".h5-phone") || input;
+    let msg = box.parentElement.querySelector(":scope > [data-phone-msg]");
+    if (!msg) {
+      msg = document.createElement("div");
+      msg.className = "invalid-feedback d-block h5-phone-msg";
+      msg.dataset.phoneMsg = "";
+      msg.id = `${input.id || input.name}-phone-msg`;
+      box.after(msg);
+    }
+    return msg;
+  };
+  const checkPhone = (input) => {
+    const d = phoneDigits(input.value);
+    const bad = d !== "" && !PHONE_LOCAL.test(d);
+    input.classList.toggle("is-invalid", bad);
+    input.closest(".h5-phone")?.classList.toggle("is-invalid", bad);
+    const msg = phoneMessageFor(input);
+    msg.textContent = bad ? PHONE_MESSAGE : "";
+    if (bad) input.setAttribute("aria-invalid", "true");
+    else input.removeAttribute("aria-invalid");
+    return !bad;
+  };
+  window.H5.checkPhone = checkPhone;
+  document.addEventListener("input", (e) => {
+    const input = e.target.closest?.("input[data-phone]");
+    if (!input) return;
+    // keep the caret after the same digit once spaces move or a 0 / 234 is cut
+    const raw = input.value;
+    const typedBefore = raw.slice(0, input.selectionStart ?? raw.length).replace(/\D/g, "").length;
+    const { digits: d, front } = phoneSplit(raw);
+    const formatted = phoneFormat(d);
+    if (formatted !== raw) {
+      input.value = formatted;
+      const want = Math.max(0, Math.min(d.length, typedBefore - front));
+      let pos = 0;
+      for (let seen = 0; pos < formatted.length && seen < want; pos += 1) if (/\d/.test(formatted[pos])) seen += 1;
+      input.setSelectionRange(pos, pos);
+    }
+    if (input.classList.contains("is-invalid") && PHONE_LOCAL.test(d)) checkPhone(input);
+  });
+  document.addEventListener("focusout", (e) => {
+    const input = e.target.closest?.("input[data-phone]");
+    if (input) checkPhone(input);
+  });
+  // clicking the +234 tag puts the cursor in the box
+  document.addEventListener("click", (e) => {
+    const tag = e.target.closest?.(".h5-phone-pre");
+    if (tag) tag.parentElement.querySelector("input")?.focus();
   });
 })();

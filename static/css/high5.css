@@ -651,3 +651,57 @@ h1, h2, h3, h4, h5 { color: var(--hx-text); }
 .h5-off-opt b { color: #fff; }
 .h5-off-opt select { display: block; width: 100%; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #0b0e14; color: #fff; border: 1px solid rgba(255, 255, 255, .14); font: inherit; font-size: 13px; }
 .h5-off-error { margin-top: 12px !important; color: #ffb4b4 !important; }
+
+/* ===== Phone box with a fixed +234 tag (input[data-phone]) – docs/design/phone-prefix-concept.png ===== */
+.h5-phone { display: flex; align-items: stretch; width: 100%; }
+.h5-phone-pre {
+  display: inline-flex; align-items: center; gap: 8px; flex: none; padding: 0 14px 0 16px;
+  background: #151922; color: #fff; font-weight: 600; font-size: 16px; cursor: text; user-select: none;
+  border: 1px solid var(--hx-line); border-right: 0; border-radius: 14px 0 0 14px;
+  transition: border-color .25s;
+}
+.h5-phone > input { flex: 1; min-width: 0; border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; letter-spacing: .02em; }
+.h5-phone:focus-within .h5-phone-pre { border-color: rgba(120, 150, 255, .7); }
+.h5-phone.is-invalid .h5-phone-pre { border-color: #ff6b6b; }
+.h5-flag { display: inline-grid; grid-template-columns: repeat(3, 1fr); width: 21px; height: 14px; border-radius: 3px; overflow: hidden; }
+.h5-flag i { background: #008751; }
+.h5-flag i:nth-child(2) { background: #fff; }
+/* smaller boxes on the booking form (booking.css inputs are 44px high) */
+.h5-form-group .h5-phone-pre { border-radius: 11px 0 0 11px; border-color: rgba(255, 255, 255, .1); font-size: 15px; padding: 0 12px; }
+.h5-form-group .h5-phone:focus-within .h5-phone-pre { border-color: var(--hx-blue-2); }
+.h5-form-group .h5-phone.is-invalid .h5-phone-pre { border-color: rgba(255, 107, 107, .7); }
+
+/* Profile / Change password: Save appears once every field is filled in (high5.js) */
+.h5-save-btn[hidden] { display: none !important; }
+.h5-save-btn:not([hidden]) { animation: h5-save-in .25s ease-out; }
+@keyframes h5-save-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .h5-save-btn:not([hidden]) { animation: none; } }
+
+/* ---------- Repeating trips (templates/transport/schedule_form.html, schedules.html) ----------
+   Design: docs/design/repeat-trips-concept.png */
+.h5-repeat { position: relative; border: 1px solid rgba(47, 107, 255, .45); border-radius: 16px; padding: 18px 18px 14px; margin: 6px 0 20px;
+  background: linear-gradient(180deg, rgba(47, 107, 255, .10), rgba(47, 107, 255, .03)); }
+.h5-repeat-switch { display: flex; align-items: center; gap: 12px; padding-left: 0; margin: 0; }
+.h5-repeat-switch .form-check-input { width: 42px; height: 24px; margin: 0; float: none; cursor: pointer; }
+.h5-repeat-switch .form-check-label { font-weight: 600; font-size: 15.5px; cursor: pointer; }
+.h5-repeat-rest { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 14px; color: var(--hx-text-2, #c9ced8); font-size: 14.5px; }
+.h5-repeat-rest.is-off { opacity: .45; }
+.h5-stepper { display: inline-flex; align-items: center; border: 1px solid rgba(255, 255, 255, .14); border-radius: 12px; overflow: hidden; }
+.h5-stepper button { width: 38px; height: 38px; border: 0; background: transparent; color: #fff; font-size: 17px; }
+.h5-stepper button:hover:not(:disabled) { background: rgba(255, 255, 255, .06); }
+.h5-stepper input.form-control { width: 46px; height: 38px; padding: 0 2px; border: 0; border-left: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 0; background: transparent; text-align: center; font-weight: 600; -moz-appearance: textfield; }
+.h5-stepper input::-webkit-outer-spin-button, .h5-stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.h5-stepper-unit { padding: 0 10px 0 2px; height: 38px; display: inline-flex; align-items: center; border-right: 1px solid rgba(255, 255, 255, .14); font-weight: 600; color: #fff; }
+.h5-repeat-plan { list-style: none; margin: 16px 0 0; padding: 0; font-size: 13.5px; color: #c9ced8; }
+.h5-repeat-plan li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; padding: 5px 0; }
+.h5-repeat-plan i { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--hx-blue); }
+.h5-repeat-plan i.rest { width: 8px; height: 8px; background: transparent; border: 2px dashed #6c7585; }
+.h5-repeat-plan i.off { background: #6c7585; }
+.h5-repeat-plan b { color: #fff; font-weight: 600; }
+.h5-repeat-hint { font-size: 12.5px; color: #8b93a3; margin: 10px 0 0; }
+.h5-repeat-tag { display: block; margin-top: 7px; font-size: 12px; color: #9fb8ff; }
+.h5-repeat-tag a { color: inherit; text-decoration: none; }
+.h5-repeat-tag a:hover { text-decoration: underline; }
+.h5-repeat-tag.is-off { color: #8b93a3; }
+.h5-repeat-tag.is-warn { color: #ffc46b; }

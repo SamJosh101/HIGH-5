@@ -93,7 +93,7 @@ Tests use a separate database (`test_high5_db`) that Django creates and deletes 
 ```powershell
 python manage.py complete_bookings
 ```
-Marks every trip whose arrival time has passed as **Completed**, along with its confirmed bookings, and frees the bus if it has no other upcoming trips. Run it any time (it is safe to run repeatedly). To run it automatically every hour on Windows, open PowerShell in the project folder and run:
+Marks every trip whose arrival time has passed as **Completed**, along with its confirmed bookings, and frees the bus if it has no other upcoming trips. A trip with **Repeat this trip** on (the default) then gets its return trip with the same bus after its rest days, for example Lagos → Abuja, a day off, then Abuja → Lagos (rules in `transport/repeat.py`). Run it any time (it is safe to run repeatedly). To run it automatically every hour on Windows, open PowerShell in the project folder and run:
 ```powershell
 $action  = New-ScheduledTaskAction -Execute "$PWD\.venv\Scripts\python.exe" -Argument "manage.py complete_bookings" -WorkingDirectory "$PWD"
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Hours 1)

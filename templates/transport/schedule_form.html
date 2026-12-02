@@ -1,10 +1,109 @@
 {% extends "admin_base.html" %}
+{% comment %}
+  Create / edit a trip. The "Repeat this trip" box (design:
+  docs/design/repeat-trips-concept.png, rules in transport/repeat.py) shows
+  what happens when the trip is completed; the timeline is drawn by the
+  script below from the route, date, time and rest days.
+{% endcomment %}
 {% block title %}{{ title }}{% endblock %}
 {% block admin_eyebrow %}<p><a class="h5-muted text-decoration-none" href="{% url 'transport:schedule_list' %}">← Schedules</a></p>{% endblock %}
 {% block heading %}{{ title }}{% endblock %}
 {% block admin_content %}
-<form class="h5-admin-form" method="post">{% csrf_token %}
-  {% include "partials/form_fields.html" %}
+<form class="h5-admin-form" method="post" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}
+    <div class="alert alert-danger" role="alert">{% for e in form.non_field_errors %}<div>{{ e }}</div>{% endfor %}</div>
+  {% endif %}
+  {% for field in form.main_fields %}
+  <div class="mb-3">
+    <label for="{{ field.id_for_label }}" class="form-label">{{ field.label }}</label>
+    {{ field }}
+    {% if field.help_text %}<div class="form-text">{{ field.help_text|safe }}</div>{% endif %}
+    {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+  </div>
+  {% endfor %}
+
+  <fieldset class="h5-repeat" data-repeat>
+    <legend class="visually-hidden">Repeating</legend>
+    <div class="form-check form-switch h5-repeat-switch">
+      {{ form.repeats }}
+      <label class="form-check-label" for="{{ form.repeats.id_for_label }}">Repeat this trip</label>
+    </div>
+    <div class="h5-repeat-rest" data-repeat-rest>
+      <label for="{{ form.rest_days.id_for_label }}">Rest before the next trip</label>
+      <div class="h5-stepper">
+        <button type="button" data-step="-1" aria-label="One day less">−</button>
+        {{ form.rest_days }}
+        <span class="h5-stepper-unit" data-rest-unit>day</span>
+        <button type="button" data-step="1" aria-label="One day more">+</button>
+      </div>
+    </div>
+    {% for error in form.rest_days.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+    <ul class="h5-repeat-plan" data-repeat-plan aria-live="polite"></ul>
+    <p class="h5-repeat-hint">Rest can be 0–7 days. Switch it off for a one-off trip, or to stop the bus going round.</p>
+  </fieldset>
+
   <div class="h5-form-actions"><button class="btn btn-primary" type="submit">Save schedule</button><a class="btn btn-outline-light" href="{% url 'transport:schedule_list' %}">Cancel</a></div>
 </form>
+{{ form.route_facts|json_script:"h5-route-facts" }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // The repeat timeline: this trip, the rest, the return trip, "and so on".
+  // Same sums as transport/repeat.py: next day = arrival day + rest days + 1.
+  (() => {
+    const box = document.querySelector("[data-repeat]");
+    if (!box) return;
+    const form = box.closest("form");
+    const routes = JSON.parse(document.getElementById("h5-route-facts").textContent);
+    const repeats = form.querySelector("[name=repeats]");
+    const rest = form.querySelector("[name=rest_days]");
+    const plan = box.querySelector("[data-repeat-plan]");
+    const restRow = box.querySelector("[data-repeat-rest]");
+    const unit = box.querySelector("[data-rest-unit]");
+    const day = (d) => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+    const clock = (d) => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    const item = (dot, html) => `<li><i class="${dot}"></i><span>${html}</span></li>`;
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+    const draw = () => {
+      const days = Math.max(0, Math.min(7, parseInt(rest.value, 10) || 0));
+      unit.textContent = days === 1 ? "day" : "days";
+      restRow.classList.toggle("is-off", !repeats.checked);
+      rest.readOnly = !repeats.checked;  // still sent with the form
+      box.querySelectorAll("[data-step]").forEach((b) => { b.disabled = !repeats.checked; });
+      const route = routes[form.querySelector("[name=route]")?.value];
+      const date = form.querySelector("[name=departure_date]")?.value;
+      const time = form.querySelector("[name=departure_time]")?.value;
+      if (!repeats.checked) {
+        plan.innerHTML = item("off", "One-off trip: no return trip is added when it ends.");
+        return;
+      }
+      if (!route || !date || !time) {
+        plan.innerHTML = item("", "Choose the route, date and time to see the plan.");
+        return;
+      }
+      const leaves = new Date(`${date}T${time}`);
+      const arrives = new Date(leaves.getTime() + route.minutes * 60000);
+      const next = new Date(arrives.getFullYear(), arrives.getMonth(), arrives.getDate() + days + 1,
+                            leaves.getHours(), leaves.getMinutes());
+      const restLine = days === 0
+        ? "No rest day: it leaves again the next day"
+        : `rests ${days === 1 ? day(new Date(next.getTime() - 86400000)) : `${days} days`}`;
+      plan.innerHTML = [
+        item("", `<b>${day(leaves)}, ${clock(leaves)}</b> ${esc(route.from)} → ${esc(route.to)} · arrives ${clock(arrives)}${arrives.getDate() !== leaves.getDate() ? ` (${day(arrives)})` : ""}`),
+        item("rest", days === 0 ? restLine : `The bus ${restLine}`),
+        item("", `<b>${day(next)}, ${clock(next)}</b> ${esc(route.to)} → ${esc(route.from)} · added when this trip is completed`),
+        item("rest", `…then ${esc(route.from)} → ${esc(route.to)} again, and so on`),
+      ].join("");
+    };
+    box.querySelectorAll("[data-step]").forEach((b) => b.addEventListener("click", () => {
+      rest.value = Math.max(0, Math.min(7, (parseInt(rest.value, 10) || 0) + Number(b.dataset.step)));
+      draw();
+    }));
+    form.addEventListener("input", draw);
+    form.addEventListener("change", draw);
+    draw();
+  })();
+</script>
 {% endblock %}
