@@ -140,6 +140,16 @@ if DB_ENGINE == "mysql":
     # TiDB Cloud offers for download on Windows.
     if env("DB_SSL_CA", ""):
         DATABASES["default"]["OPTIONS"]["ssl"] = {"ca": env("DB_SSL_CA")}
+    # DB_DRIVER=pymysql is for running commands from a Windows PC against TiDB
+    # Cloud only: the Windows build of mysqlclient cannot open TiDB's encrypted
+    # connection (SEC_E_DECRYPT_FAILURE). PyMySQL is NOT in requirements.txt;
+    # install it in your own .venv (pip install PyMySQL). Render and normal
+    # local MySQL use mysqlclient and leave this unset.
+    if env("DB_DRIVER", "mysqlclient").lower() == "pymysql":
+        import pymysql
+
+        pymysql.version_info = (2, 2, 1, "final", 0)  # Django checks the mysqlclient version
+        pymysql.install_as_MySQLdb()
 elif DB_ENGINE == "sqlite":
     DATABASES = {
         "default": {

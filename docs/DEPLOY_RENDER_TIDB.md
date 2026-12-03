@@ -12,6 +12,11 @@ teacher. It is built from three free services:
 > **Be honest with your teacher about the database:** TiDB speaks MySQL and HIGH 5 uses it
 > through Django's MySQL backend, but it is *MySQL-compatible*, not Oracle MySQL 8. The
 > project itself is developed and tested on MySQL 8 (`python manage.py test` on your PC).
+> The full test suite (225 tests) also passed against TiDB Cloud on 3 Dec 2026, run from a
+> Windows PC with PyMySQL. Known differences: TiDB reports itself as MySQL 8.0.11, so Django
+> skips the database CHECK constraints on Bus, Route and Schedule (warning `models.W027`);
+> the forms and models still enforce those rules. TiDB also cannot add a column together with
+> a key in one step, so `transport/migrations/0004` adds `repeated_from` in two steps.
 
 **Never** put passwords or keys in GitHub, in this chat, or in any committed file. They go in
 three places only: TiDB's dashboard, Render's dashboard, and your local `.env.tidb` (which git
@@ -54,12 +59,21 @@ This also proves HIGH 5 works on TiDB *before* it goes online.
    DB_PASSWORD=<the generated password>
    DB_SSL_CA=C:\Users\HomePC\Documents\HIGH 5\isrgrootx1.pem
    DB_TEST_NAME=test_high5_db
+   DB_DRIVER=pymysql
    ```
+
+   `DB_DRIVER=pymysql` is needed on Windows only: the Windows build of `mysqlclient` cannot
+   open TiDB's encrypted connection (`TLS/SSL error ... SEC_E_DECRYPT_FAILURE`). PyMySQL is
+   a local helper and is **not** in `requirements.txt`; Render uses `mysqlclient` and
+   does not need it.
 
 3. In PowerShell, in the project folder:
 
    ```powershell
    .\.venv\Scripts\Activate.ps1
+   ```
+   ```powershell
+   pip install "PyMySQL>=1.1,<2"
    ```
    ```powershell
    $env:HIGH5_ENV_FILE = ".env.tidb"

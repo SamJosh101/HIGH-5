@@ -17,7 +17,16 @@ class Migration(migrations.Migration):
             name='repeat_note',
             field=models.CharField(blank=True, default='', max_length=200),
         ),
+        # Added as a bare column first, then made one-to-one (foreign key and
+        # unique key) in a second step: TiDB Cloud refuses to add a column
+        # together with a key or constraint in one ALTER TABLE. MySQL 8 ends up
+        # with the same table.
         migrations.AddField(
+            model_name='schedule',
+            name='repeated_from',
+            field=models.ForeignKey(blank=True, null=True, db_constraint=False, db_index=False, on_delete=django.db.models.deletion.SET_NULL, related_name='+', to='transport.schedule'),
+        ),
+        migrations.AlterField(
             model_name='schedule',
             name='repeated_from',
             field=models.OneToOneField(blank=True, help_text='The completed trip this one was made from automatically.', null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='next_trip', to='transport.schedule'),
